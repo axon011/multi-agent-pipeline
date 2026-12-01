@@ -1,7 +1,8 @@
 # Multi-Agent Research & Report Pipeline
 
-> **Stack:** LangGraph · CrewAI · FastAPI · Pydantic · Langfuse · Docker · GitHub Actions
-> **Live demo:** _add your Fly URL here after `fly deploy`_
+> **Stack:** LangGraph · CrewAI · FastAPI · Pydantic · Langfuse · Docker · GitHub Actions · Google Cloud Run · Terraform · Cloud Monitoring
+> **Live demo:** _not deployed yet. One-time setup in [docs/DEPLOY.md](docs/DEPLOY.md); the URL goes here after it._
+> **Monitoring:** `/monitor` on the live service, plus a Cloud Monitoring dashboard and two alert policies ([how it works](#running-it-as-a-monitored-public-service))
 
 4-agent orchestration pipeline (**Planner → Researcher → Writer →
 Critic**) wired across **two interchangeable engines** — a LangGraph
@@ -226,28 +227,99 @@ Six metrics per topic: `citation_validity` (free), `citation_grounding`
 `word_count`, `elapsed_seconds`. See `eval/README.md` for details and
 cost notes.
 
-## Deploy (Fly.io)
+## Running it as a monitored public service
 
-```bash
-# Windows: iwr https://fly.io/install.ps1 | iex
-# macOS:   brew install flyctl
+The same pipeline runs as a public demo on Google Cloud Run. Visitors submit a
+topic, watch the agents' steps stream in, and get the report with its run
+metrics. Everything around it is code in this repo.
 
-fly auth login
-fly launch --copy-config --no-deploy           # accepts fly.toml
-fly secrets set LLM_API_KEY=... LLM_BASE_URL=... LLM_MODEL=glm-5-turbo
-# Optional Langfuse secrets
-fly secrets set LANGFUSE_PUBLIC_KEY=... LANGFUSE_SECRET_KEY=... LANGFUSE_HOST=...
-fly deploy
+```
+ visitor ──HTTPS──▶ Cloud Run: FastAPI container, scales 0..1, 600 s timeout
+                     │ 1. guards (app/guards.py): per-IP rate limit, daily run cap,
+                     │    daily spend cap (persisted in GCS), max 2 concurrent runs,
+                     │    max tokens per call and per request, brief depth only
+                     │ 2. Planner → Router → Researcher → Writer → Critic (→ repair)
+                     │ 3. one record per run (app/monitoring.py):
+                     │      stdout JSON line ─▶ Cloud Logging ─▶ 6 log-based metrics
+                     │      /metrics + /monitor (recent window, this instance)
+                     │      Langfuse trace + citation_grounding score
+                     ▼
+        Secret Manager (LLM key)      Cloud Monitoring: dashboard, alert policies
+                                        • error rate > 20% over 1 h
+                                        • median critic score < 0.5 over 1 h
+                                      Billing budget: email at 50/90/100%
+
+ push to main ─▶ GitHub Actions: pytest · terraform validate · docker build
+               ─▶ OIDC (Workload Identity Federation, no stored key)
+               ─▶ Artifact Registry ─▶ gcloud run deploy ─▶ smoke test /health
 ```
 
-The included `fly.toml` runs on a 1-CPU 512 MB shared VM and auto-stops
-when idle, so the free tier covers a portfolio demo. Drop the resulting
-URL into the badge at the top of this README.
+### What is monitored, and how
 
-> **Note:** `LLM_BACKEND=claude` only works locally — the Claude CLI
-> isn't authenticated on a remote host. Use the OpenAI-compatible
-> backend (GLM, OpenAI, OpenRouter, …) for cloud deploys. CrewAI engine
-> works in both modes; LangGraph engine works in both modes.
+| Signal | Where it comes from | Where you see it | Alert |
+|---|---|---|---|
+| Latency p50/p95 | wall time of each run | `/monitor`, dashboard | |
+| Tokens and cost per run | LangChain callback on every LLM call (`app/usage.py`), priced per 1M tokens | `/monitor`, dashboard, end of each demo run | daily spend cap stops new runs |
+| Error rate | runs ending in `error` / all runs | `/monitor`, dashboard | above 20% over an hour |
+| Quality | the Critic's citation-grounding score (share of cited claims their source snippet supports) | `/monitor`, dashboard, Langfuse score | median below 0.5 over an hour |
+| Abuse | runs rejected by the guards (HTTP 429) | `/monitor`, dashboard | |
+
+Each run writes one JSON line such as
+`{"event": "research_run", "status": "ok", "latency_s": <float>, "total_tokens": <int>, "cost_usd": <float>, "critic_score": <0..1>, ...}`.
+Cloud Run sends stdout to Cloud Logging, and the log-based metrics in
+`infra/terraform/monitoring.tf` turn those fields into time series. The app
+needs no monitoring SDK.
+
+### Abuse and cost guards (public demo)
+
+All on only when `DEMO_MODE=true` (set by Terraform). Defaults, all
+configurable in `infra/terraform/variables.tf`:
+
+- 5 runs per client IP per hour (rightmost `X-Forwarded-For` hop, so a forged header doesn't help)
+- 100 runs per UTC day in total, and no new runs after $1 of LLM spend that day
+- the daily counters live in a GCS object, so scale-to-zero restarts don't reset them
+- at most 2 runs at once, 1 Cloud Run instance
+- 1,200 output tokens per LLM call, 60,000 tokens per request
+- brief depth, LangGraph engine and critic forced on; topics up to 200 characters
+- a cheap default model (Gemini Flash-Lite through its OpenAI-compatible API)
+
+### Measured numbers
+
+Taken from real runs with `scripts/measure.py`, which sends requests through
+`/research/stream` and reads each run's final `metrics` event. Raw data and
+per-run rows are in [`measurements/`](measurements/).
+
+| Setup | Runs | Latency p50 / p95 | Tokens per run | Cost per run | Critic score (mean) |
+|---|---|---|---|---|---|
+| **Cloud Run demo** (Gemini Flash-Lite) | _pending first deploy_ | | | | |
+| Local, Claude CLI backend (Sonnet), 2026-12-01 | 5 of 5 ok | 240 s / 269 s | 259k (97% input) | $0.63 API-equivalent | 0.59 (range 0.55 to 0.63) |
+
+How to read the local row: it is a baseline, not the demo. Every Claude CLI
+call carries the CLI's own large system prompt, which is why 97% of the tokens
+are input. On this backend the Researcher also runs its questions one at a
+time, so latency is far above what the parallel cloud setup should show.
+Output was 4.8k to 9.7k tokens per run over 8 to 10 LLM calls, and 3 of the 5
+reports went through the repair pass. The cloud row gets filled by running
+`python scripts/measure.py --base-url <service URL> --runs 5 --label cloud`
+after the first deploy. The quality alert threshold (0.5) sits below the
+measured 0.55 to 0.63 range on purpose, so it flags a real drop instead of
+firing on normal runs.
+
+### Deploy
+
+One-time setup (project, billing, API key, `terraform apply`, four GitHub
+variables) is in **[docs/DEPLOY.md](docs/DEPLOY.md)**, each command explained,
+with the expected monthly cost (€0 to €2 for a portfolio demo). After that,
+every push to `main` deploys.
+
+How each piece works, with interview questions: [docs/LEARNING.md](docs/LEARNING.md).
+Hands-on tasks: [docs/EXERCISES.md](docs/EXERCISES.md).
+
+> **Note:** `LLM_BACKEND=claude` only works locally, because the Claude CLI
+> isn't logged in on a remote host. The CrewAI engine always uses the Claude
+> CLI bridge (`app/crew/llm.py`), so it is local-only too; the cloud demo runs
+> the LangGraph engine. `fly.toml` is kept as an alternative host but is not
+> maintained alongside the Cloud Run setup.
 
 ## Tech
 
@@ -272,3 +344,10 @@ API.
 - `eval/run.py` — eval harness CLI
 - `eval/metrics.py` — six per-topic metrics (free + LLM-judge via Critic)
 - `eval/topics.yaml` — curated 10-topic set across routing categories
+- `app/usage.py` — per-request token and cost accounting, token budget
+- `app/guards.py` — rate limit, daily caps, concurrency, request clamping
+- `app/monitoring.py` — run records, structured log line, `/metrics` window
+- `app/static/monitor.html` — the live monitoring page
+- `infra/terraform/` — Cloud Run, secrets, keyless CI auth, metrics, dashboard, alerts
+- `.github/workflows/ci.yml` — test, validate, build, deploy
+- `scripts/measure.py` — end-to-end latency/cost/quality measurement
