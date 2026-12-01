@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Pipeline Monitor</title>
+    <style>
+        :root {
+            --bg: #0a0a0b;
+            --bg-elev: #14141a;
+            --border: #26262e;
+            --text: #e8e8ee;
+            --text-muted: #9a9aa4;
+            --accent: #8b6dff;
+            --good: #5cf094;
+            --warning: #ffb84d;
+            --critical: #ff6b6b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        .container { max-width: 1100px; margin: 0 auto; padding: 2rem 16px 4rem; }
+        h1 { font-size: 1.5rem; font-weight: 700; }
+        .sub { color: var(--text-muted); font-size: 0.9rem; margin: 0.25rem 0 1.5rem; }
+        .sub a { color: var(--accent); }
+        .tiles {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+        .tile {
+            background: var(--bg-elev);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.9rem 1rem;
+        }
+        .tile .label { color: var(--text-muted); font-size: 0.78rem; }
+        .tile .value { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .tile .note { color: var(--text-muted); font-size: 0.75rem; }
+        .status { font-size: 0.75rem; display: inline-flex; gap: 0.3rem; align-items: center; }
+        .status.good { color: var(--good); }
+        .status.warning { color: var(--warning); }
+        .status.critical { color: var(--critical); }
+        h2 { font-size: 1rem; margin: 1.5rem 0 0.75rem; }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+        th, td { padding: 0.5rem 0.75rem; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+        th { color: var(--text-muted); font-weight: 500; background: var(--bg-elev); }
+        tr:last-child td { border-bottom: none; }
+        .empty { color: var(--text-muted); padding: 1rem; }
+        .foot { color: var(--text-muted); font-size: 0.8rem; margin-top: 1.5rem; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Pipeline monitor</h1>
+    <p class="sub">
+        Live numbers from this instance's recent runs, refreshed every 15 s.
+        <a href="/">Back to the demo</a> · <a href="/metrics">raw JSON</a>
+    </p>
+
+    <div class="tiles" id="tiles"></div>
+
+    <h2>Recent runs</h2>
+    <div class="table-wrap" id="runs"></div>
+
+    <p class="foot" id="foot"></p>
+</div>
+<script>
+    const fmt = {
+        s: v => v == null ? '–' : `${v.toFixed(1)} s`,
+        pct: v => v == null ? '–' : `${Math.round(v * 100)}%`,
+        usd: v => v == null ? '–' : (v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(3)}`),
+        num: v => v == null ? '–' : Math.round(v).toLocaleString(),
+        score: v => v == null ? '–' : v.toFixed(2),
+    };
+
+    function escapeHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+        ));
+    }
+
+    // Status always ships with an icon and a word, never color alone.
+    function status(level, word) {
+        const icon = { good: '●', warning: '▲', critical: '■' }[level];
+        return `<span class="status ${level}">${icon} ${word}</span>`;
+    }
+
+    function tile(label, value, note = '') {
+        return `<div class="tile"><div class="label">${label}</div>` +
+               `<div class="value">${value}</div><div class="note">${note}</div></div>`;
+    }
+
+    function render(m) {
+        const err = m.error_rate;
+        const errStatus = err == null ? '' :
+            err >= 0.2 ? status('critical', 'above alert threshold') :
+            err > 0 ? status('warning', 'some failures') : status('good', 'healthy');
+        const q = m.critic_score_mean;
+        const qStatus = q == null ? '' :
+            q < 0.6 ? status('critical', 'below alert threshold') :
+            q < 0.75 ? status('warning', 'below repair threshold') : status('good', 'well grounded');
+        let tiles = [
+            tile('Runs (ok / error)', `${m.ok} / ${m.errors}`, `${m.rejected} rejected by guards · ${m.aborted} aborted`),
+            tile('Latency p50', fmt.s(m.latency_p50_s)),
+            tile('Latency p95', fmt.s(m.latency_p95_s)),
+            tile('Error rate', fmt.pct(err), errStatus),
+            tile('Cost per run', fmt.usd(m.cost_per_run_usd)),
+            tile('Tokens per run', fmt.num(m.tokens_per_run)),
+            tile('Citation grounding (critic)', fmt.score(q), qStatus),
+            tile('Repair rate', fmt.pct(m.repair_rate), 'runs the critic sent back to the writer'),
+        ];
+        if (m.daily_budget) {
+            const b = m.daily_budget;
+            tiles.push(tile('Today (UTC)', `${b.requests} / ${b.request_cap}`,
+                `runs · ${fmt.usd(b.spent_usd)} of ${fmt.usd(b.spend_cap_usd)} spend cap`));
+        }
+        document.getElementById('tiles').innerHTML = tiles.join('');
+
+        const rows = (m.recent || []).map(r => `<tr>
+            <td>${escapeHtml(new Date(r.ts * 1000).toLocaleTimeString())}</td>
+            <td>${escapeHtml(r.status)}</td>
+            <td>${r.status === 'rejected' ? '–' : fmt.s(r.latency_s)}</td>
+            <td>${r.llm_calls}</td>
+            <td>${fmt.num(r.input_tokens + r.output_tokens)}</td>
+            <td>${fmt.usd(r.cost_usd)}</td>
+            <td>${fmt.score(r.critic_score)}${r.repaired ? ' (repaired)' : ''}</td>
+            <td>${r.source_count}</td>
+        </tr>`).join('');
+        document.getElementById('runs').innerHTML = rows ? `<table>
+            <thead><tr><th>Time</th><th>Status</th><th>Latency</th><th>LLM calls</th>
+            <th>Tokens</th><th>Cost</th><th>Critic score</th><th>Sources</th></tr></thead>
+            <tbody>${rows}</tbody></table>` : '<div class="empty">No runs since this instance started.</div>';
+
+        document.getElementById('foot').textContent =
+            `Window: last ${m.window_runs} attempted runs since ${new Date(m.since * 1000).toLocaleString()}. ` +
+            'This view resets when the instance scales to zero; Cloud Monitoring keeps the full history and runs the alerts.';
+    }
+
+    async function refresh() {
+        try {
+            const r = await fetch('/metrics');
+            render(await r.json());
+        } catch (e) {
+            document.getElementById('foot').textContent = 'Could not load /metrics.';
+        }
+    }
+    refresh();
+    setInterval(refresh, 15000);
+</script>
+</body>
+</html>
