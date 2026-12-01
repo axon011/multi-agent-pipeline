@@ -62,13 +62,13 @@ resource "google_artifact_registry_repository" "images" {
   format        = "DOCKER"
   description   = "Images for the research pipeline demo"
 
-  # Stay inside the 0.5 GB free storage: keep the 5 newest images only.
+  # Storage is billed above 0.5 GB and the image is large (crewai, langchain), so keep the 3 newest.
   cleanup_policy_dry_run = false
   cleanup_policies {
-    id     = "keep-5-newest"
+    id     = "keep-3-newest"
     action = "KEEP"
     most_recent_versions {
-      keep_count = 5
+      keep_count = 3
     }
   }
   cleanup_policies {
