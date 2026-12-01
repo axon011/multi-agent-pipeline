@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+project_id = "your-project-id"
+
+# Optional overrides
+# region            = "europe-west1"
+# llm_model         = "gemini-3.1-flash-lite"   # confirm name + price at ai.google.dev/gemini-api/docs/pricing
+# price_input_per_mtok  = 0.25
+# price_output_per_mtok = 1.50
+# daily_spend_cap_usd   = 1.0
+# enable_langfuse   = true                       # only after adding both langfuse secret versions
+# alert_email       = "alerts@example.com"
+# billing_account_id = "XXXXXX-XXXXXX-XXXXXX"    # adds a monthly budget alert
+# monthly_budget    = 5
