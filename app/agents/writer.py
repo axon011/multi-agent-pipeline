@@ -1,6 +1,7 @@
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.models.schemas import PipelineState
+from app.config import worker_model_label
 from app.observability import observe, trace_llm, update_current
 
 WRITE_PROMPT = ChatPromptTemplate.from_messages([
@@ -44,7 +45,7 @@ def run_writer(state: PipelineState) -> PipelineState:
 
     with trace_llm(
         "writer.compose",
-        model="claude-sonnet-4-5",
+        model=worker_model_label(),
         input={"topic": state["topic"], "note_count": len(state.get("research_notes", []))},
     ):
         response = chain.invoke(payload)

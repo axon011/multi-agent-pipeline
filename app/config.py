@@ -15,6 +15,25 @@ LLM_MODEL = os.getenv("LLM_MODEL", "glm-5-turbo")
 # "claude" routes researcher+writer through the Claude CLI subscription
 # (free for the user but slower because each call shells out).
 LLM_BACKEND = os.getenv("LLM_BACKEND", "glm").lower()
+# Hard cap on output tokens per LLM call (demo cost guard). 0 = provider default.
+LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "0") or 0)
+
+
+def _callbacks() -> list:
+    from app.usage import UsageCallback
+
+    return [UsageCallback()]
+
+
+def worker_model_label() -> str:
+    """Model name for traces and logs (was hardcoded to a Claude label)."""
+    return "claude-sonnet" if LLM_BACKEND == "claude" else LLM_MODEL
+
+
+def planner_model_label(use_opus: bool = False) -> str:
+    if LLM_BACKEND == "claude" or CLAUDE_CLI_AVAILABLE:
+        return "claude-opus" if use_opus else "claude-sonnet"
+    return LLM_MODEL
 
 
 def get_llm(temperature: float = 0.3):
@@ -26,11 +45,14 @@ def get_llm(temperature: float = 0.3):
 
 def _get_openai_llm(temperature: float = 0.3) -> ChatOpenAI:
     """OpenAI-compatible client (GLM, OpenRouter, or real OpenAI)."""
+    kwargs = {"max_tokens": LLM_MAX_TOKENS} if LLM_MAX_TOKENS > 0 else {}
     return ChatOpenAI(
         model=LLM_MODEL,
         api_key=LLM_API_KEY,
         base_url=LLM_BASE_URL,
         temperature=temperature,
+        callbacks=_callbacks(),
+        **kwargs,
     )
 
 
@@ -41,7 +63,7 @@ def get_claude_llm(model: str = "sonnet"):
     Cloud deployments should use the OpenAI-compatible backend instead.
     """
     from langchain_claude_code import ChatClaudeCode
-    return ChatClaudeCode(model=model, permission_mode="default")
+    return ChatClaudeCode(model=model, permission_mode="default", callbacks=_callbacks())
 
 
 def get_planner_llm(use_opus: bool = False):

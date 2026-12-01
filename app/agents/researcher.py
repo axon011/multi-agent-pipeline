@@ -5,6 +5,7 @@ import re
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.models.schemas import PipelineState
+from app.config import worker_model_label
 from app.observability import observe, trace_llm, update_current
 from app.tools.router import explain_routing, route_sources
 from app.tools.search import (
@@ -109,7 +110,7 @@ async def _research_one_question(
     try:
         with trace_llm(
             "researcher.synthesize",
-            model="claude-sonnet-4-5",
+            model=worker_model_label(),
             input={"question": cleaned, "sources_used": chosen_sources},
             metadata={"num_results": len(flat[:MAX_CONTEXT_RESULTS]), "routing": chosen_sources},
         ):
