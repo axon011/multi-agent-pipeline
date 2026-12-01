@@ -12,6 +12,7 @@ locals {
     "monitoring.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "billingbudgets.googleapis.com",
+    "storage.googleapis.com",
   ]
 
   # Plain (non-secret) configuration for the container.
@@ -33,6 +34,7 @@ locals {
     CREWAI_TRACING_ENABLED = "false"
     LANGFUSE_HOST          = var.langfuse_host
     LANGFUSE_ENVIRONMENT   = "prod"
+    BUDGET_STATE_BUCKET    = google_storage_bucket.guard_state.name
   }
 
   # env var name => Secret Manager secret id. Values are never in Terraform:
@@ -119,6 +121,32 @@ resource "google_secret_manager_secret_iam_member" "runtime_reads_langfuse" {
   member    = "serviceAccount:${google_service_account.runtime.email}"
 }
 
+# --- Guard state: daily request/spend counters survive scale-to-zero -------------
+
+resource "google_storage_bucket" "guard_state" {
+  name                        = "${var.project_id}-guard-state"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = true
+
+  # Only today's counters matter; delete the file if untouched for a week.
+  lifecycle_rule {
+    condition {
+      age = 7
+    }
+    action {
+      type = "Delete"
+    }
+  }
+}
+
+resource "google_storage_bucket_iam_member" "runtime_guard_state" {
+  bucket = google_storage_bucket.guard_state.name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.runtime.email}"
+}
+
 # --- Cloud Run service --------------------------------------------------------------
 
 resource "google_cloud_run_v2_service" "app" {
@@ -202,6 +230,7 @@ resource "google_cloud_run_v2_service" "app" {
     google_project_service.apis,
     google_secret_manager_secret_iam_member.runtime_reads_llm_key,
     google_secret_manager_secret_iam_member.runtime_reads_langfuse,
+    google_storage_bucket_iam_member.runtime_guard_state,
   ]
 }
 

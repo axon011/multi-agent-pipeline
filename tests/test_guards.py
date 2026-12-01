@@ -113,3 +113,36 @@ def test_client_ip_takes_rightmost_hop_so_spoofed_prefix_is_ignored():
     # Behind one extra trusted proxy (e.g. a load balancer) skip one hop.
     assert client_ip(_request("6.6.6.6, 203.0.113.7, 35.1.1.1"), trusted_proxy_hops=1) == "203.0.113.7"
     assert client_ip(_request(None)) == "10.0.0.9"
+
+
+class MemoryStore:
+    def __init__(self, state=None, fail_load=False):
+        self.state, self.fail_load, self.saves = state, fail_load, 0
+
+    def load(self):
+        if self.fail_load:
+            raise RuntimeError("bucket unreachable")
+        return self.state
+
+    def save(self, state):
+        self.state, self.saves = dict(state), self.saves + 1
+
+
+def test_daily_caps_survive_a_cold_start():
+    """Scale-to-zero must not hand out a fresh daily allowance."""
+    store = MemoryStore()
+    b = DailyBudget(request_cap=100, spend_cap_usd=0.05, day_fn=lambda: "2026-12-01", store=store)
+    assert b.admit().ok
+    b.record_spend(0.06)
+    b.flush()
+    restarted = DailyBudget(request_cap=100, spend_cap_usd=0.05, day_fn=lambda: "2026-12-01", store=store)
+    assert restarted.requests == 1
+    assert not restarted.admit().ok  # spend cap still hit after the restart
+
+
+def test_stale_day_state_is_ignored_and_load_errors_fail_open():
+    store = MemoryStore({"day": "2026-11-30", "requests": 99, "spent_usd": 9.0})
+    b = DailyBudget(request_cap=100, spend_cap_usd=1, day_fn=lambda: "2026-12-01", store=store)
+    assert (b.requests, b.spent_usd) == (0, 0.0)
+    broken = DailyBudget(request_cap=1, spend_cap_usd=1, day_fn=lambda: "d", store=MemoryStore(fail_load=True))
+    assert broken.admit().ok
