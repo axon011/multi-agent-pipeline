@@ -16,6 +16,7 @@ import re
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.models.schemas import CritiqueReport, CritiqueVerdict, PipelineState
+from app.config import worker_model_label
 from app.observability import observe, trace_llm, update_current
 
 logger = logging.getLogger(__name__)
@@ -166,7 +167,7 @@ async def _critique_async(
 
     with trace_llm(
         "critic.audit",
-        model="claude-sonnet-4-5",
+        model=worker_model_label(),
         input={"claim_count": len(claims), "source_count": len(sources)},
     ):
         # Mirror researcher's pattern: push to a worker thread so the Claude
@@ -247,7 +248,7 @@ async def repair_report(
 
     with trace_llm(
         "writer.repair",
-        model="claude-sonnet-4-5",
+        model=worker_model_label(),
         input={"flagged_count": len(flagged)},
     ):
         response = await asyncio.to_thread(chain.invoke, payload)

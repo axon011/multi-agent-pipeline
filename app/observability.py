@@ -98,9 +98,31 @@ def update_current(**kwargs: Any) -> None:
     if not LANGFUSE_ENABLED or _client is None:
         return
     try:
-        _client.update_current_observation(**kwargs)
+        # Langfuse v4 has no update_current_observation; trace_llm opens a
+        # generation, so that is what update_current enriches.
+        _client.update_current_generation(**kwargs)
     except Exception as e:  # pragma: no cover
         logger.debug("Langfuse update_current failed: %s", e)
+
+
+def update_current_span(**kwargs: Any) -> None:
+    """Enrich the currently-active span (metadata, output, level, ...)."""
+    if not LANGFUSE_ENABLED or _client is None:
+        return
+    try:
+        _client.update_current_span(**kwargs)
+    except Exception as e:  # pragma: no cover
+        logger.debug("Langfuse update_current_span failed: %s", e)
+
+
+def score_current_trace(*, name: str, value: float, comment: str | None = None) -> None:
+    """Attach a numeric score (e.g. the critic's grounding score) to the trace."""
+    if not LANGFUSE_ENABLED or _client is None:
+        return
+    try:
+        _client.score_current_trace(name=name, value=value, data_type="NUMERIC", comment=comment)
+    except Exception as e:  # pragma: no cover
+        logger.debug("Langfuse score_current_trace failed: %s", e)
 
 
 def update_current_trace(**kwargs: Any) -> None:
@@ -108,7 +130,11 @@ def update_current_trace(**kwargs: Any) -> None:
     if not LANGFUSE_ENABLED or _client is None:
         return
     try:
-        _client.update_current_trace(**kwargs)
+        # Langfuse v4 dropped update_current_trace. Trace input/output still
+        # go through set_current_trace_io; other attributes are ignored here.
+        io = {k: kwargs[k] for k in ("input", "output") if k in kwargs}
+        if io:
+            _client.set_current_trace_io(**io)
     except Exception as e:  # pragma: no cover
         logger.debug("Langfuse update_current_trace failed: %s", e)
 
@@ -129,5 +155,7 @@ __all__ = [
     "trace_llm",
     "update_current",
     "update_current_trace",
+    "update_current_span",
+    "score_current_trace",
     "flush",
 ]

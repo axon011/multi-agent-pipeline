@@ -7,7 +7,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <!-- Report markdown comes from an LLM that read untrusted web pages: sanitize before innerHTML. -->
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
     <style>
         :root {
             --bg: #0a0a0b;
@@ -441,6 +443,27 @@
             margin-bottom: 0.75rem;
         }
         .api-info a { color: var(--accent); }
+
+        .demo-note {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin: -0.5rem 0 1rem;
+        }
+        .demo-note a, .arch-line a { color: var(--accent); }
+        .run-metrics {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem 1.25rem;
+            background: var(--bg-elev);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            margin: 1rem 0;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        .run-metrics strong { color: var(--text); font-weight: 600; }
     </style>
 </head>
 <body>
@@ -449,13 +472,14 @@
             <h1 class="title">Multi-Agent Research Pipeline</h1>
             <p class="subtitle">A research agent that plans, searches the web, and writes citation-grounded reports.</p>
             <div class="arch-line">
-                <span>Claude (Sonnet)</span> plans
-                <span>→</span>
-                <span>multi-source router</span>
-                <span>→</span>
-                <span>GLM-5-turbo</span> researches & writes
+                <span>Planner</span> → <span>router</span> → <span>Researcher</span>
+                → <span>Writer</span> → <span>Critic</span>
                 <span>•</span>
                 arXiv + Wikipedia + GitHub + HN + DDG
+                <span>•</span>
+                model: <span id="modelName">…</span>
+                <span>•</span>
+                <a href="/monitor">live monitoring</a>
             </div>
         </header>
 
@@ -482,6 +506,8 @@
             <button id="run" class="btn">Run research</button>
         </div>
 
+        <div class="demo-note" id="demoNote" style="display:none"></div>
+
         <div class="examples">
             <span class="example-chip" data-topic="What is GraphRAG and when should I use it">GraphRAG explained</span>
             <span class="example-chip" data-topic="LangGraph vs CrewAI for production agents">LangGraph vs CrewAI</span>
@@ -503,6 +529,10 @@
             <div class="stage" data-node="writer">
                 <div class="stage-dot">3</div>
                 <div class="stage-label">Write</div>
+            </div>
+            <div class="stage" data-node="critic">
+                <div class="stage-dot">4</div>
+                <div class="stage-label">Check citations</div>
             </div>
         </div>
 
@@ -530,6 +560,8 @@
             <div class="sources" id="sources-list"></div>
         </div>
 
+        <div class="run-metrics" id="run-metrics" style="display:none"></div>
+
         <div id="report-container"></div>
 
         <div class="api-info">
@@ -550,7 +582,9 @@
   <span class="val">"topic"</span>: "your topic here",
   <span class="val">"depth"</span>: "brief" | "detailed"
 }</code>
-            <p style="margin-top:1rem">Full Swagger docs at <a href="/docs">/docs</a></p>
+            <p style="margin-top:1rem">Full Swagger docs at <a href="/docs">/docs</a>.
+            Live latency, cost, error rate and citation quality at <a href="/monitor">/monitor</a>
+            (JSON at <a href="/metrics">/metrics</a>).</p>
         </div>
     </div>
 
@@ -577,6 +611,23 @@
         const sourcesList = $('sources-list');
         const sourcesMeta = $('sources-meta');
         const reportContainer = $('report-container');
+        const runMetricsEl = $('run-metrics');
+
+        // Demo limits come from the server so the page never promises more than it allows.
+        fetch('/config').then(r => r.json()).then(cfg => {
+            $('modelName').textContent = cfg.model || 'unknown';
+            if (!cfg.demo_mode) return;
+            depthEl.value = 'brief';
+            depthEl.disabled = true;
+            engineEl.style.display = 'none';
+            opusToggleEl.style.display = 'none';
+            topicEl.maxLength = cfg.max_topic_chars;
+            const hours = Math.round(cfg.rate_limit_window_s / 3600);
+            const note = $('demoNote');
+            note.textContent = `Public demo: brief reports, ${cfg.rate_limit_per_ip} runs per IP per ` +
+                `${hours === 1 ? 'hour' : hours + ' hours'}, ${cfg.daily_request_cap} runs per day in total.`;
+            note.style.display = 'block';
+        }).catch(() => {});
 
         document.querySelectorAll('.example-chip').forEach(chip => {
             chip.addEventListener('click', () => {
@@ -587,6 +638,8 @@
         function resetUI() {
             statusEl.innerHTML = '';
             reportContainer.innerHTML = '';
+            runMetricsEl.innerHTML = '';
+            runMetricsEl.style.display = 'none';
             planList.innerHTML = '';
             routingList.innerHTML = '';
             sourcesList.innerHTML = '';
@@ -602,7 +655,7 @@
                 if (s.dataset.node === node) s.classList.add(state);
             });
             // Mark previous stages as done when a new one starts
-            const order = ['planner', 'researcher', 'writer'];
+            const order = ['planner', 'researcher', 'writer', 'critic'];
             const idx = order.indexOf(node);
             if (state === 'active' && idx > 0) {
                 order.slice(0, idx).forEach(prev => {
@@ -634,7 +687,16 @@
                     }),
                 });
 
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                if (!res.ok) {
+                    let detail = `HTTP ${res.status}`;
+                    try { detail = (await res.json()).detail || detail; } catch (_) {}
+                    if (Array.isArray(detail)) detail = detail.map(d => d.msg).join('; ');
+                    const retry = res.headers.get('Retry-After');
+                    if (res.status === 429 && retry) {
+                        detail += ` (retry in ${Math.ceil(Number(retry) / 60)} min)`;
+                    }
+                    throw new Error(detail);
+                }
 
                 const reader = res.body.getReader();
                 const decoder = new TextDecoder();
@@ -653,7 +715,7 @@
                     }
                 }
             } catch (err) {
-                statusEl.innerHTML = `<div class="error-msg">Error: ${err.message}</div>`;
+                statusEl.innerHTML = `<div class="error-msg">Error: ${escapeHtml(err.message)}</div>`;
             } finally {
                 runBtn.disabled = false;
                 runBtn.textContent = 'Run research';
@@ -727,6 +789,9 @@
                     });
                     renderReport(data);
                     break;
+                case 'metrics':
+                    renderMetrics(data);
+                    break;
                 case 'error':
                     statusEl.innerHTML = `<div class="error-msg">Pipeline error: ${escapeHtml(data.message || 'unknown')}</div>`;
                     break;
@@ -751,8 +816,9 @@
                         <span><strong>Words:</strong> ${report.word_count}</span>
                         <span><strong>Sources:</strong> ${report.sources?.length ?? 0}</span>
                         <span><strong>Findings:</strong> ${report.key_findings?.length ?? 0}</span>
+                        ${report.critique ? `<span><strong>Citation grounding:</strong> ${Math.round(report.critique.score * 100)}%${report.critique.repaired ? ' (after repair)' : ''}</span>` : ''}
                     </div>
-                    <div class="report-content">${marked.parse(report.full_report || '')}</div>
+                    <div class="report-content">${DOMPurify.sanitize(marked.parse(report.full_report || ''))}</div>
                 </div>
                 ${sourcesHtml ? `
                     <div class="panel visible" style="margin-top:1rem">
@@ -764,6 +830,23 @@
                     </div>
                 ` : ''}
             `;
+        }
+
+        function renderMetrics(m) {
+            const cost = m.cost_usd < 0.01 ? `$${m.cost_usd.toFixed(4)}` : `$${m.cost_usd.toFixed(3)}`;
+            const parts = [
+                ['latency', `${m.latency_s.toFixed(1)} s`],
+                ['LLM calls', m.llm_calls],
+                ['tokens in/out', `${m.input_tokens.toLocaleString()} / ${m.output_tokens.toLocaleString()}`],
+                ['cost', cost],
+            ];
+            if (m.critic_score !== null && m.critic_score !== undefined) {
+                parts.push(['critic score', m.critic_score.toFixed(2)]);
+            }
+            runMetricsEl.innerHTML = parts
+                .map(([k, v]) => `<span>${escapeHtml(k)}: <strong>${escapeHtml(String(v))}</strong></span>`)
+                .join('');
+            runMetricsEl.style.display = 'flex';
         }
 
         function escapeHtml(s) {

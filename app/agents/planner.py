@@ -11,10 +11,10 @@ PLAN_PROMPT = ChatPromptTemplate.from_messages([
 
 @observe(name="planner", as_type="agent", capture_input=False, capture_output=False)
 def run_planner(state: PipelineState) -> PipelineState:
-    from app.config import get_planner_llm
+    from app.config import get_planner_llm, planner_model_label
 
     use_opus = bool(state.get("use_opus_planner"))
-    model_label = "claude-opus-4-6" if use_opus else "claude-sonnet-4-5"
+    model_label = planner_model_label(use_opus)
     llm = get_planner_llm(use_opus=use_opus)
     chain = PLAN_PROMPT | llm
     payload = {"topic": state["topic"], "depth": state["depth"]}
