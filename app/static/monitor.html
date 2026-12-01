@@ -76,7 +76,7 @@
     const fmt = {
         s: v => v == null ? '–' : `${v.toFixed(1)} s`,
         pct: v => v == null ? '–' : `${Math.round(v * 100)}%`,
-        usd: v => v == null ? '–' : (v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(3)}`),
+        usd: v => v == null ? '–' : (v < 0.01 ? `$${v.toFixed(4)}` : v < 1 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`),
         num: v => v == null ? '–' : Math.round(v).toLocaleString(),
         score: v => v == null ? '–' : v.toFixed(2),
     };
