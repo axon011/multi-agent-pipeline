@@ -105,7 +105,7 @@
             err > 0 ? status('warning', 'some failures') : status('good', 'healthy');
         const q = m.critic_score_mean;
         const qStatus = q == null ? '' :
-            q < 0.6 ? status('critical', 'below alert threshold') :
+            q < 0.5 ? status('critical', 'below alert threshold') :
             q < 0.75 ? status('warning', 'below repair threshold') : status('good', 'well grounded');
         let tiles = [
             tile('Runs (ok / error)', `${m.ok} / ${m.errors}`, `${m.rejected} rejected by guards · ${m.aborted} aborted`),

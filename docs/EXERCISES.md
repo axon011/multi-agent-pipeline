@@ -52,7 +52,7 @@ Cloud Monitoring dashboard does not show how often repairs happen.
   (`gcloud run services update research-pipeline --region europe-west1`), run a
   task, then disable that version with `gcloud secrets versions disable` and
   update again. Do this only if you are comfortable restoring it.
-- Put the threshold back to `0.6` when done.
+- Put the threshold back to `0.5` when done.
 
 **How to check it worked.**
 1. An incident appears under Monitoring, Alerting, with the runbook text from
