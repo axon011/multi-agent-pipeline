@@ -8,6 +8,8 @@ Four layers, checked in this order before a pipeline run is admitted:
 3. Daily request cap: `DAILY_REQUEST_CAP` admitted runs per UTC day.
 4. Daily spend cap: no new runs once `DAILY_SPEND_CAP_USD` has been spent
    today (spend is added when each run finishes, from `app.usage`).
+   Both daily counters persist to GCS when BUDGET_STATE_BUCKET is set, so a
+   scale-to-zero restart does not hand out a fresh allowance.
 
 Per-request limits (max tokens per LLM call, token budget per request,
 topic length, forced brief depth) are applied in `clamp_request` and in
@@ -18,16 +20,21 @@ eval harness behave exactly as before.
 """
 from __future__ import annotations
 
+import json
+import logging
 import math
 import os
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Callable
+from typing import Callable, Protocol
 
 from starlette.requests import Request
+
+logger = logging.getLogger(__name__)
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -63,6 +70,9 @@ class GuardSettings:
     # entry, so 0 = "take the last entry". Anything to its left is
     # client-supplied and spoofable.
     trusted_proxy_hops: int = 0
+    # GCS bucket that keeps the daily counters across cold starts. Empty =
+    # in memory only (fine locally; in the cloud the caps would reset).
+    budget_state_bucket: str = ""
 
     @classmethod
     def from_env(cls) -> "GuardSettings":
@@ -76,6 +86,7 @@ class GuardSettings:
             max_topic_chars=_env_int("MAX_TOPIC_CHARS", 200),
             request_token_budget=_env_int("REQUEST_TOKEN_BUDGET", 60_000),
             trusted_proxy_hops=_env_int("TRUSTED_PROXY_HOPS", 0),
+            budget_state_bucket=os.getenv("BUDGET_STATE_BUCKET", "").strip(),
         )
 
     def public(self) -> dict:
@@ -142,10 +153,54 @@ def _seconds_to_utc_midnight() -> int:
     return 86400 - (now.hour * 3600 + now.minute * 60 + now.second)
 
 
-class DailyBudget:
-    """Counts admitted runs and dollars spent per UTC day."""
+class BudgetStore(Protocol):
+    """Somewhere the daily counters survive a restart."""
 
-    def __init__(self, request_cap: int, spend_cap_usd: float, day_fn: Callable[[], str] = _utc_day):
+    def load(self) -> dict | None: ...
+
+    def save(self, state: dict) -> None: ...
+
+
+class GcsBudgetStore:
+    """Daily counters in one small JSON object in a GCS bucket.
+
+    Cloud Run scales to zero after ~15 idle minutes, which would reset
+    in-memory counters and hand out a fresh daily allowance after every
+    idle gap. Persisting them closes that hole for the daily caps.
+    """
+
+    def __init__(self, bucket: str, blob: str = "guards/daily-budget.json"):
+        from google.cloud import storage  # lazy: only needed in the cloud
+
+        self._blob = storage.Client().bucket(bucket).blob(blob)
+
+    def load(self) -> dict | None:
+        from google.api_core.exceptions import NotFound
+
+        try:
+            return json.loads(self._blob.download_as_text())
+        except NotFound:
+            return None
+
+    def save(self, state: dict) -> None:
+        self._blob.upload_from_string(json.dumps(state), content_type="application/json")
+
+
+class DailyBudget:
+    """Counts admitted runs and dollars spent per UTC day.
+
+    With a `store`, the counters are loaded at start-up and written after
+    every change on a single background thread (FIFO, so a slow write can't
+    be overtaken by an older one and the request path never waits on I/O).
+    """
+
+    def __init__(
+        self,
+        request_cap: int,
+        spend_cap_usd: float,
+        day_fn: Callable[[], str] = _utc_day,
+        store: BudgetStore | None = None,
+    ):
         self.request_cap = request_cap
         self.spend_cap_usd = spend_cap_usd
         self._day_fn = day_fn
@@ -153,6 +208,40 @@ class DailyBudget:
         self.requests = 0
         self.spent_usd = 0.0
         self._lock = threading.Lock()
+        self._store = store
+        self._writer = ThreadPoolExecutor(max_workers=1) if store else None
+        if store:
+            self._restore()
+
+    def _restore(self) -> None:
+        try:
+            state = self._store.load()
+        except Exception:
+            # Fail open (start from zero) but loudly: this is a cost guard.
+            logger.exception("could not load daily budget state; starting from zero")
+            return
+        if state and state.get("day") == self._day:
+            self.requests = int(state.get("requests", 0))
+            self.spent_usd = float(state.get("spent_usd", 0.0))
+
+    def _persist(self) -> None:
+        """Queue a write of the current counters. Call with the lock held."""
+        if not self._writer:
+            return
+        state = {"day": self._day, "requests": self.requests, "spent_usd": self.spent_usd}
+
+        def _save() -> None:
+            try:
+                self._store.save(state)
+            except Exception:
+                logger.exception("could not save daily budget state")
+
+        self._writer.submit(_save)
+
+    def flush(self, timeout: float = 5.0) -> None:
+        """Wait for queued writes (tests, shutdown)."""
+        if self._writer:
+            self._writer.submit(lambda: None).result(timeout=timeout)
 
     def _roll(self) -> None:
         today = self._day_fn()
@@ -167,12 +256,14 @@ class DailyBudget:
             if self.spent_usd >= self.spend_cap_usd:
                 return Decision(False, "daily demo spend cap reached, back tomorrow (UTC)", _seconds_to_utc_midnight())
             self.requests += 1
+            self._persist()
             return Decision(True)
 
     def record_spend(self, usd: float) -> None:
         with self._lock:
             self._roll()
             self.spent_usd += max(0.0, usd)
+            self._persist()
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -206,16 +297,21 @@ class ConcurrencyGate:
             self.in_flight = max(0, self.in_flight - 1)
 
 
-# shortcut: limiter, daily caps and in-flight count live in process memory, so they
-# reset on every cold start and are per-instance. upgrade: if Cloud Run max instances
-# goes above 1 or provider billing shows a day above DAILY_SPEND_CAP_USD, move the
-# counters to Firestore or Memorystore (Redis INCR with a TTL to UTC midnight).
+# shortcut: the per-IP limiter and in-flight count live in process memory (reset on
+# cold start, per instance); the daily caps persist to GCS but with last-write-wins, so
+# they are only correct with one instance. upgrade: if Cloud Run max instances goes
+# above 1, move all counters to Memorystore (Redis INCR with a TTL to UTC midnight).
 class Guards:
-    def __init__(self, settings: GuardSettings | None = None):
+    def __init__(self, settings: GuardSettings | None = None, store: BudgetStore | None = None):
         self.settings = settings or GuardSettings.from_env()
         s = self.settings
+        if store is None and s.demo_mode and s.budget_state_bucket:
+            try:
+                store = GcsBudgetStore(s.budget_state_bucket)
+            except Exception:
+                logger.exception("GCS budget store unavailable; daily caps reset on cold start")
         self.limiter = SlidingWindowLimiter(s.rate_limit_per_ip, s.rate_limit_window_s)
-        self.budget = DailyBudget(s.daily_request_cap, s.daily_spend_cap_usd)
+        self.budget = DailyBudget(s.daily_request_cap, s.daily_spend_cap_usd, store=store)
         self.gate = ConcurrencyGate(s.max_concurrent_runs)
 
     @property
