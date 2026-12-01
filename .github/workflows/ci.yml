@@ -63,7 +63,7 @@ jobs:
   # Until the repo variables are set this job is skipped, so main stays green.
   deploy:
     needs: [test, terraform]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-production
