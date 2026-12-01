@@ -64,7 +64,7 @@ mid-run, which Step 4 handles.
 
 ## Step 2. Counting tokens and cost per request
 
-Commit `5d26b51`.
+Commit `67b6d78`.
 
 **What.** A LangChain callback (`UsageCallback`) adds each LLM call's token
 counts to a `RunUsage` object for the current request. Cost is
@@ -102,7 +102,7 @@ sees the counts).
 
 ## Step 3. Abuse and cost guards
 
-Commits `d4b6fc6` and `e52222d`.
+Commits `25106bf` and `60b8854`.
 
 **What.** Before a run starts, `Guards.admit()` checks four things in order:
 in-flight runs (max 2), the per-IP sliding window (5 per hour), the daily
@@ -148,7 +148,7 @@ move to Redis.
 
 ## Step 4. Recording every run
 
-Commits `efbf570` and `87ee8f3`.
+Commits `d89426a` and `93282df`.
 
 **What.** Each run ends in exactly one `RunRecord` with status `ok`, `error`,
 `rejected` or `aborted`, latency, tokens, cost and the critic's score. It goes
@@ -189,7 +189,7 @@ mode). Mixing rejected runs into the error rate (the snapshot leaves them out).
 
 ## Step 5. The container
 
-Commit `ea2622b`.
+Commit `8d9856e`.
 
 **What.** `Dockerfile` installs the requirements, copies `app/`, switches to a
 non-root user and starts uvicorn on `$PORT`.
@@ -223,7 +223,7 @@ without curl (the old compose file did this).
 
 ## Step 6. Infrastructure as code with Terraform
 
-Commits `f9b5816` and `e52222d`.
+Commits `5abd6ab` and `60b8854`.
 
 **What.** `infra/terraform/` describes everything the service needs: APIs,
 an image registry with a cleanup policy, Secret Manager secrets, a runtime
@@ -263,7 +263,7 @@ plain text). Two people applying from two laptops with local state.
 
 ## Step 7. CI/CD without stored keys
 
-Commits `526713c` and `19f4583`.
+Commits `326c21c` and `8e1eb02`.
 
 **What.** `.github/workflows/ci.yml` runs tests, `terraform fmt` and
 `validate`, and a container build with a health check on every PR. On `main`
@@ -297,7 +297,7 @@ with "Permission iam.serviceaccounts.actAs denied".
 
 ## Step 8. Metrics and a dashboard in Cloud Monitoring
 
-Commit `e3c5a63`.
+Commit `c12f766`.
 
 **What.** Six log-based metrics read the `research_run` log lines: runs by
 status, rejections, and distributions of latency, cost, tokens and critic
@@ -329,7 +329,7 @@ exist, so they have no history before `terraform apply`.
 
 ## Step 9. Alerts
 
-Commit `7545615`.
+Commit `b41038d`.
 
 **What.** Two alert policies. Error rate: failed runs divided by all runs over
 an hour, above 20%. Quality: median critic score over an hour, below 0.6. An
