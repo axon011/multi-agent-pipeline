@@ -332,7 +332,7 @@ exist, so they have no history before `terraform apply`.
 Commit `b41038d`.
 
 **What.** Two alert policies. Error rate: failed runs divided by all runs over
-an hour, above 20%. Quality: median critic score over an hour, below 0.6. An
+an hour, above 20%. Quality: median critic score over an hour, below 0.5. An
 optional billing budget emails at 50%, 90% and 100%.
 
 **Why.** Nobody watches a dashboard all day. Alerts tell you when to look.
