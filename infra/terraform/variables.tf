@@ -125,9 +125,9 @@ variable "error_rate_threshold" {
 }
 
 variable "quality_threshold" {
-  description = "Alert when the median critic grounding score in an hour is below this."
+  description = "Alert when the median critic grounding score in an hour is below this. Measured baseline was 0.55 to 0.63 (measurements/local-claude-cli-*.md), so 0.5 flags a real drop, not normal runs."
   type        = number
-  default     = 0.6
+  default     = 0.5
 }
 
 # --- Billing guard ------------------------------------------------------------
