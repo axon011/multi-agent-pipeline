@@ -1,0 +1,2214 @@
+{
+ "meta": {
+  "date": "20261205T220656Z",
+  "commit": "acd96fe",
+  "model": "claude-sonnet (Claude CLI, isolated)",
+  "seed": 23,
+  "failed_topics": []
+ },
+ "summary": {
+  "easy": {
+   "topics": 4,
+   "questions": 20,
+   "judge_failed": 0,
+   "coverage": 0.9,
+   "useful_per_question": 3.1,
+   "relevance": 0.613,
+   "searches_per_question": 1.85,
+   "empty_search_share": 0.081
+  },
+  "hard": {
+   "topics": 4,
+   "questions": 20,
+   "judge_failed": 0,
+   "coverage": 0.8,
+   "useful_per_question": 2.55,
+   "relevance": 0.53,
+   "searches_per_question": 2.0,
+   "empty_search_share": 0.1
+  },
+  "all": {
+   "topics": 8,
+   "questions": 40,
+   "judge_failed": 0,
+   "coverage": 0.85,
+   "useful_per_question": 2.83,
+   "relevance": 0.572,
+   "searches_per_question": 1.93,
+   "empty_search_share": 0.091
+  }
+ },
+ "topics": [
+  {
+   "level": "easy",
+   "topic": "What is LoRA fine-tuning for large language models?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "What is LoRA and how does low-rank adaptation work to fine-tune large language models?",
+     "intent": "definition",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What is LoRA and how does low-rank adaptation fine-tune large language models?",
+      "wikipedia": "Low-rank adaptation",
+      "arxiv": "LoRA low-rank adaptation large language models"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Large_language_model",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2412.09827v1",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/ComfyUI",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2408.04556v8",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/deep-learning/low-rank-adaptation-lora/",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2106.09685v2",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/deep-learning/fine-tuning-using-lora-and-qlora/",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/LoRA_%28machine_learning%29",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2610.00223v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://en.wikipedia.org/wiki/LoRA_(machine_learning)",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2106.09685",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Fine-tuning_%28deep_learning%29",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How does LoRA compare with full fine-tuning in accuracy, memory use, and training cost for LLMs?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How does LoRA compare with full fine-tuning in accuracy, memory use and training cost for LLMs?",
+      "arxiv": "LoRA versus full fine-tuning performance memory"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2510.27364v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2410.21228v1",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2411.14961v3",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2607.11940v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2410.21228v2",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://answers.databricks.com/lora-full-fine-tuning-production-models",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/deep-learning/fine-tuning-using-lora-and-qlora/",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2501.19389v4",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do you fine-tune an LLM with LoRA using Hugging Face PEFT, including rank, alpha, and target modules?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How do I fine-tune an LLM with LoRA using Hugging Face PEFT and choose rank, alpha and target modules?",
+      "arxiv": "LoRA rank alpha target modules hyperparameters"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2506.20629v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2605.28222v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://huggingface.co/docs/peft/main/conceptual_guides/lora",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://huggingface.co/learn/smol-course/unit1/3a",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2411.14961v3",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://openllm.wavise.com/blog/huggingface-fine-tuning-guide",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2612.02986v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://asoasis.tech/articles/2026-03-24-0853-fine-tuning-llms-with-lora-tutorial/",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What is QLoRA and which LoRA variants such as DoRA, LoRA+, and rsLoRA improve on the original method?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What is QLoRA and how do LoRA variants like DoRA, LoRA+ and rsLoRA improve on the original method?",
+      "wikipedia": "QLoRA",
+      "arxiv": "QLoRA DoRA LoRA+ rsLoRA variants"
+     },
+     "results_per_source": {
+      "duckduckgo": 0,
+      "wikipedia": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/The_Lady_in_Dignity",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2412.17808v3",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Ari_Holtzman",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2603.17782v1",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Large_language_model",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/LoRA_%28machine_learning%29",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2508.17586v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2502.10497v2",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What are the limitations of LoRA, such as forgetting, lower learning capacity, and tasks where it underperforms?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What are the limitations of LoRA fine-tuning, including forgetting and tasks where it underperforms?",
+      "wikipedia": "Catastrophic interference",
+      "arxiv": "LoRA learns less forgets less"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2405.09673",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2410.21228v2",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1002.1160v1",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Backpropagation",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Online_machine_learning",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2410.07739v3",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Catastrophic_interference",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Varied_practice",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.researchgate.net/publication/380634991_LoRA_Learns_Less_and_Forgets_Less",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2405.09673v2",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://aclanthology.org/2026.findings-acl.1732.pdf",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2610.01468v1",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "easy",
+   "topic": "How do Python decorators work?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "What is a Python decorator and how does the @ syntax desugar into a function call that wraps another function?",
+     "intent": "definition",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "What is a Python decorator and how does the @ syntax desugar into a function call?",
+      "wikipedia": "Python decorator"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/decorators-in-python/",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Python_syntax_and_semantics",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.w3schools.com/python/python_decorators.asp",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Decorator_pattern",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Python_%28programming_language%29",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://realpython.com/primer-on-python-decorators/",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Decorator",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/python-decorators-a-complete-guide/",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do closures and first-class functions enable decorators to wrap and replace a function in Python?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How do closures and first-class functions let Python decorators wrap and replace a function?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://yadavacademy.com/courses/intermediate-python/closures-and-decorators",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.openpython.org/articles/python-decorators-explained",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/closures-and-decorators-in-python/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://pythonguruji.com/blog/how-python-decorators-work-closures-and-wrappers",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do you write decorators that accept arguments, and how does the extra layer of nesting work?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How do you write a Python decorator that accepts arguments and how does the extra nesting work?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://stackoverflow.com/questions/5929107/decorators-with-parameters",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/decorators-in-python/",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://realpython.com/primer-on-python-decorators/",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/python-decorators-a-complete-guide/",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "Why use functools.wraps in Python decorators, and what function metadata does it preserve?",
+     "intent": "docs",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "Why use functools.wraps in Python decorators and what metadata does it preserve?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/how-to-preserve-function-metadata-while-using-decorators/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/python-functools-wraps-function/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://stackoverflow.com/questions/147816/preserving-signatures-of-decorated-functions",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://stackoverflow.com/questions/308999/what-does-functools-wraps-do",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do class-based decorators and decorators applied to classes work in Python, and how do they differ from function decorators?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How do class-based decorators and class decorators work in Python compared to function decorators?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.datacamp.com/tutorial/decorators-python",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://stackoverflow.com/questions/6676015/class-decorators-vs-function-decorators",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://stackoverflow.com/questions/10294014/python-decorator-best-practice-using-a-class-vs-a-function",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.geeksforgeeks.org/python/class-as-decorator-in-python/",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "easy",
+   "topic": "Docker containers vs virtual machines",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "How do Docker containers and virtual machines differ in architecture, particularly kernel sharing versus hypervisor-based hardware virtualization?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How do Docker containers differ from virtual machines in architecture, kernel sharing, and hypervisors?",
+      "arxiv": "containers virtual machines architecture comparison hypervisor"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://dev.to/xavki/understanding-virtual-machines-vs-containers-a-complete-guide-5l2",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1708.01388v1",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2609.16148",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2609.16148v1",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/about/containers-vs-vm",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1507.07816v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1406.5760v1",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/0802.3492v2",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What are the measured performance differences between Docker containers and virtual machines in CPU, memory, I/O, and startup time?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What are the performance differences between Docker containers and virtual machines in CPU, memory, I/O and startup time?",
+      "wikipedia": "Hypervisor",
+      "arxiv": "container virtual machine performance evaluation benchmark"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1709.10140v1",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Xen",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Client_hypervisor",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1406.5760v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.sciencedirect.com/science/article/pii/S1877050920311315",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2609.16148v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.researchgate.net/publication/341907958_Performance_Evaluation_of_Docker_Container_and_Virtual_Machine",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2609.16148",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1002.1152v1",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Software-defined_storage",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Hypervisor",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1611.00467v1",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How does the security isolation of Docker containers compare with virtual machines, including escape risks and hardening options?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How does security isolation of Docker containers compare with virtual machines, including container escape risks and hardening?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/pdf/2609.16148",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.bing.com/aclick?ld=e8TShSNczu6rUYgqB7IidtxzVUCUw7Uy660IaGFUHIK2iSbHhctCoCyaOWOV1d_faUZJDh0dCLJbHOF5T71mOKsh7WDWmv3SDGOUB0NRvXKoxKGMAyrvOIb8wfMkNrK41Ojiybbk8OmM309uFFvD9WwvpBe27GbAoZ6NfxEkJdweEFTnR97rnfsZJaqIwZ1iIEjidIhQ&u=aHR0cHMlM2ElMmYlMmZpc292YWxlbnQuY29tJTJmc29sdXRpb25zJTJmc2VjdXJpdHktY29tcGxpYW5jZSUyZiUzZnV0bV9zb3VyY2UlM2RiaW5nJTI2dXRtX21lZGl1bSUzZGNwYyUyNnV0bV9jYW1wYWlnbiUzZEZZMjclMjUyMCUyNTdDJTI1MjBTZWFyY2glMjUyMCUyNTdDJTI1MjBTZWN1cml0eSUyNnV0bV90ZXJtJTNka3ViZXJuZXRlcyUyNTIwc2VjdXJpdHklMjUyMGJlc3QlMjUyMHByYWN0aWNlcyUyNnV0bV9jb250ZW50JTNkODA0MDIwMTIxNDMyMzVfSzhzJTI2dXRtX3Rlcm0lM2RrdWJlcm5ldGVzJTI1MjBzZWN1cml0eSUyNTIwYmVzdCUyNTIwcHJhY3RpY2VzJTI2dXRtX2NhbXBhaWduJTNkRlkyNyUyYiUyNTdDJTJiU2VhcmNoJTJiJTI1N0MlMmJTZWN1cml0eSUyNnV0bV9zb3VyY2UlM2RiaW5nJTI2dXRtX21lZGl1bSUzZHBwYyUyNnV0bV9pZCUzZDYwNzU1MjA3NSUyNmhzYV9hY2MlM2Q5NzIxNzY5MTA1JTI2aHNhX2NhbSUzZDI0MTg0MTA3MDI4JTI2aHNhX2dycCUzZDEyODY0MzAwNTA4MDEyNTYlMjZoc2FfYWQlM2QlMjZoc2Ffc3JjJTNkbyUyNmhzYV90Z3QlM2Rrd2QtODA0MDIyMDU0MDYxNjAlM2Fsb2MtNzIlMjZoc2Ffa3clM2RrdWJlcm5ldGVzJTI1MjBzZWN1cml0eSUyNTIwYmVzdCUyNTIwcHJhY3RpY2VzJTI2aHNhX210JTNkcCUyNmhzYV9uZXQlM2RhZHdvcmRzJTI2aHNhX3ZlciUzZDMlMjZtc2Nsa2lkJTNkMzM1ODcxYjE0MDhhMThkM2FhZDExYWE1Y2E5YjI5MWM&rlid=335871b1408a18d3aad11aa5ca9b291c",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.fosslinux.com/162244/why-containers-are-not-virtual-machines-shared-kernel-isolation-escapes.htm",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2609.16148v1",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "When should you choose Docker containers over virtual machines, or the reverse, for workloads like microservices, legacy apps, and multi-tenant hosting?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "When should you use Docker containers instead of virtual machines, or the reverse, for microservices, legacy apps, and multi-tenant hosting?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2609.16148v1",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2609.16148",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://northflank.com/blog/containers-vs-virtual-machines",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://wehaveservers.com/blog/linux-sysadmin/docker-vs-virtual-machines-pros-cons-and-when-to-use-each/",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do lightweight VM technologies like Kata Containers and Firecracker blur the line between containers and virtual machines?",
+     "intent": "docs",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How do Kata Containers and Firecracker microVMs blur the line between containers and virtual machines?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://edera.dev/stories/kata-vs-firecracker-vs-gvisor-isolation-compared",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://vercel.com/i/kata-containers",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.bing.com/aclick?ld=e8pwpIzYg_p7y9BlzNsEU_8zVUCUz1s2QX7q0v1CxnLziXMLSDqR1NfKc_ZoiDHsdpe-hfWWIfNQtvDGiZd2VmBcMD5mL7OcKAnLCX8zkOc7rtDoGqu5LUudoyzOBKoCfWnkHpnoTBN1z3f-rVxr13KbowcpEIO5mcQh_1JmrHRSZyM71Lyab4hTIU7SrO5dtga-0Arw&u=aHR0cHMlM2ElMmYlMmZ3d3cuc3BhY2VzaGlwLmNvbSUyZmhvc3RpbmclMmZ2aXJ0dWFsLW1hY2hpbmVzJTJmJTNmbXNjbGtpZCUzZDNlMzRmZGU4NmNkYjEwZTRiY2QwOTZmY2U2Yzc5ODQxJTI2dXRtX3NvdXJjZSUzZGJpbmclMjZ1dG1fbWVkaXVtJTNkY3BjJTI2dXRtX2NhbXBhaWduJTNkQmluZy1TUFMtU2VhcmNoLUJyYW5kLUhvc3RpbmclMjZ1dG1fdGVybSUzZHNwYWNlc2hpcCUyNTIwdmlydHVhbCUyNTIwbWFjaGluZXMlMjZ1dG1fY29udGVudCUzZFNQUy1TZWFyY2gtQnJhbmQtSG9zdGluZy1WaXJ0dWFsJTI1MjBNYWNoaW5lcw&rlid=3e34fde86cdb10e4bcd096fce6c79841",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://turion.ai/blog/agent-sandboxing-firecracker-gvisor-microvm-architecture/",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "easy",
+   "topic": "How does HNSW approximate nearest neighbour search work?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "What is the HNSW algorithm and how does its multi-layer navigable small world graph structure enable approximate nearest neighbour search?",
+     "intent": "definition",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What is the HNSW algorithm and how does its multi-layer small world graph enable approximate nearest neighbour search?",
+      "wikipedia": "Hierarchical navigable small world",
+      "arxiv": "hierarchical navigable small world graphs approximate nearest"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://towardsdatascience.com/similarity-search-part-4-hierarchical-navigable-small-world-hnsw-2aad4fe87d37/",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Nearest_neighbor_search",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/1603.09320",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Small-world_network",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1603.09320v4",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2505.16064v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.pinecone.io/learn/series/faiss/hnsw/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2505.17368v1",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Vector_database",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2305.01356v2",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How does HNSW search traverse layers greedily from the top layer down, and what role does the ef search parameter play?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How does HNSW greedy search traverse layers from top to bottom and what does the efSearch parameter control?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.elastic.co/search-labs/blog/hnsw-graph",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://tfmv.github.io/hnsw/core/graph-structure/",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://milvus.io/docs/hnsw.md",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How does HNSW insert new elements, including random layer assignment, neighbour selection heuristic, and the M and efConstruction parameters?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How does HNSW index construction work including random level assignment, neighbor selection heuristic, M and efConstruction?",
+      "arxiv": "HNSW construction neighbor selection heuristic insertion"
+     },
+     "results_per_source": {
+      "duckduckgo": 0,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2608.01255v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2602.21600v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2602.19242v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2612.03064v1",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How does HNSW compare with IVF, product quantization, and other ANN methods in recall, latency, memory use, and build time?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How does HNSW compare with IVF, product quantization, and other ANN methods in recall, latency, memory, and build time?",
+      "arxiv": "graph-based vs IVF ANN benchmark recall latency"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.pingcap.com/article/approximate-nearest-neighbor-ann-search-explained-ivf-vs-hnsw-vs-pq/",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2601.07183v1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2511.05615v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://aishwaryasrinivasan.substack.com/p/vector-database-indexing-explained",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2610.15130v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://metricgate.com/blogs/hnsw-vs-ivf-vs-pq-ann-indexes/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.abhik.ai/concepts/embeddings/ann-comparison",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2606.04522v1",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What are the known limitations of HNSW, such as memory overhead, deletions, filtered search and disk-based use, and how do recent systems address them?",
+     "intent": "news",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "hackernews"
+     ],
+     "queries": {
+      "duckduckgo": "What are the limitations of HNSW such as memory overhead, deletions, filtered search and disk use, and how do recent systems address them?",
+      "hackernews": "HNSW limitations vector database"
+     },
+     "results_per_source": {
+      "duckduckgo": 0,
+      "hackernews": 2
+     },
+     "rated": [
+      {
+       "source": "hackernews",
+       "url": "https://github.com/matte1782/edgevec",
+       "rating": 1
+      },
+      {
+       "source": "hackernews",
+       "url": "https://news.ycombinator.com/item?id=46356415",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "hard",
+   "topic": "What does the EU Data Act require from connected-car manufacturers that share vehicle data with third-party repair shops and insurers?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "What data access and sharing obligations does the EU Data Act place on connected-car manufacturers as data holders for vehicle-generated data?",
+     "intent": "regulation",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "What data access and sharing obligations does the EU Data Act place on connected car manufacturers as data holders?",
+      "wikipedia": "Data Act"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.alston.com/en/insights/publications/2025/09/eu-data-act-connected-products",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Governance_Act",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.lexology.com/library/detail.aspx?g=cd6c1ea0-0c6d-4cbd-8f79-11c9c4635bcf",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Protection_Act_2018",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/CLOUD_Act",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://digital-strategy.ec.europa.eu/en/factpages/data-act-explained",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.loyensloeff.com/insights/news--events/news/eu-data-act-new-obligations-for-data-holders-of-connected-products-and-related-services/",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Act",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How can third-party repair shops and insurers lawfully obtain vehicle data from manufacturers under the EU Data Act, including user consent and request procedures?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How can independent repair shops and insurers get vehicle data from manufacturers under the EU Data Act with user consent?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.lexology.com/library/detail.aspx?g=b0353d44-fd67-4ed8-aea1-d69a616eef63",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:C_202505026",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.taylorwessing.com/en/insights-and-events/insights/2026/07/new-eu-rules-on-access-to-vehicle-data-and-repair-information",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.eversheds-sutherland.com/en/global/insights/the-ecs-data-act-guidance-on-vehicle-data",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What are the EU Data Act rules on fair, reasonable and non-discriminatory compensation and contract terms when car makers share data with third parties?",
+     "intent": "regulation",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "What are the EU Data Act rules on fair reasonable non-discriminatory compensation and contract terms for sharing vehicle data with third parties?",
+      "wikipedia": "FRAND"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Reasonable_and_non-discriminatory_licensing",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://eur-lex.europa.eu/eli/reg/2023/2854/oj/eng",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Yissocher_Frand",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Frand",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Harvey_Frand",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.freshfields.com/en/our-thinking/blogs/technology-quotient/data-act-essentials-3-navigating-reasonable-compensation-for-data-sharing-102mlk6",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:C_202505026",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://digital.gov.pt/en/noticias/comissao-europeia-publica-orientacoes-sobre-compensacao-razoavel-no-acesso-a-dados-ao-abrigo-do-data-act",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How does the EU Data Act interact with existing automotive rules such as the type-approval regulation on repair and maintenance information and GDPR for vehicle data?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "How does the EU Data Act interact with vehicle type-approval repair and maintenance information rules and GDPR for connected car data?",
+      "wikipedia": "General Data Protection Regulation"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.taylorwessing.com/en/insights-and-events/insights/2026/07/new-eu-rules-on-access-to-vehicle-data-and-repair-information",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://digital-strategy.ec.europa.eu/en/node/14093/printable/pdf",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/General_Data_Protection_Regulation",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.noerr.com/en/insights/right-of-access-to-repair-and-maintenance-information-under-the-type-approval-regulation",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/General_Personal_Data_Protection_Law",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_protection",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Protection_Directive",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:C_202505026",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What are the application dates, design requirements, penalties and enforcement mechanisms for connected-car manufacturers under the EU Data Act?",
+     "intent": "regulation",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "What are the application dates, data-by-design requirements, penalties and enforcement for connected car manufacturers under the EU Data Act?",
+      "wikipedia": "Data Act"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.daptic.com/resource/eu-data-act/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://globallawexperts.com/news/eu-data-acts-12-september-2026",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.faegredrinker.com/en/insights/publications/2026/9/september-2026-eu-compliance-deadlines-for-connected-product-manufacturers",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.fiskil.com/eu-data-act/timeline",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/CLOUD_Act",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Governance_Act",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Protection_Act_2018",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Data_Act",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "hard",
+   "topic": "Can small language models under 4B parameters match GPT-4-class models on structured information extraction from invoices, and at what cost per document?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "How accurate are small language models under 4B parameters versus GPT-4-class models on invoice field extraction benchmarks?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How accurate are small language models under 4B parameters compared to GPT-4 on invoice field extraction?",
+      "arxiv": "small language models invoice extraction GPT-4 comparison"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2603.21389v1",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2304.03277v1",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2505.08588v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2409.15790v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.sciencedirect.com/science/article/pii/S0920548926000371",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.ertas.ai/blog/fine-tuning-small-models-vs-gpt4",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2303.13375v2",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2506.21568v1",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "Does fine-tuning a sub-4B model such as Phi-3-mini, Qwen or Gemma on invoice data close the accuracy gap with GPT-4 on extraction?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "Does fine-tuning Phi-3-mini, Qwen or Gemma small models on invoice data close the accuracy gap with GPT-4?",
+      "arxiv": "fine-tuning small LLM document information extraction invoices"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2509.08381v1",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2105.14931v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://premai.hashnode.dev/fine-tuning-phi-3-gemma-2-the-budget-path-to-gpt-4-performance-at-a-fraction-of-the-cost",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.premai.io/blog/fine-tuning-phi-3-gemma-2-the-budget-path-to-gpt-4-performance-at-a-fraction-of-the-cost/",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2011.07964v2",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2309.05429v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2612.05231",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2604.07035v1",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "Which benchmarks and metrics (SROIE, CORD, field-level F1, exact match) are used to evaluate LLM invoice extraction, and how do small models score?",
+     "intent": "definition",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "Which benchmarks and metrics like SROIE, CORD and field-level F1 are used to evaluate LLM invoice extraction?",
+      "arxiv": "SROIE CORD benchmark LLM key",
+      "wikipedia": "Information extraction"
+     },
+     "results_per_source": {
+      "duckduckgo": 0,
+      "arxiv": 4,
+      "wikipedia": 0
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2606.05868v1",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2605.18805v2",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2604.08140v1",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2601.22050v2",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How reliably can sub-4B models produce valid structured JSON output using constrained decoding or schema-guided generation for invoices?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How reliably can small language models produce valid JSON for invoice extraction using constrained decoding?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://appscale.blog/en/blog/structured-output-engineering-reliable-json-from-llms-2026",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://dev.to/tanmay2627/reliable-json-from-llms-from-prompting-to-constrained-decoding-13fk",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2609.23742v1",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2501.10868v1",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What is the cost per invoice of running a self-hosted sub-4B model versus calling GPT-4-class APIs, including GPU, token, and OCR costs?",
+     "intent": "cost",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "What is the cost per invoice of self-hosting a small language model versus using GPT-4 API for document extraction?",
+      "wikipedia": "Inference cost"
+     },
+     "results_per_source": {
+      "duckduckgo": 0,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Large_language_model",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Logic",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Free_energy_principle",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Neural_scaling_law",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "hard",
+   "topic": "How should a German Mittelstand manufacturer choose a predictive-maintenance vendor under NIS2 and the Cyber Resilience Act?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "Which NIS2 obligations under Germany's NIS2 Implementation Act apply to Mittelstand manufacturers and their supply chain, including vendor security requirements?",
+     "intent": "regulation",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "Which NIS2 obligations under the German NIS2 implementation act apply to Mittelstand manufacturers and their supply chain vendors?",
+      "wikipedia": "NIS2 Directive"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/NIS2_Directive",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Marco_Camisani_Calzolari",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.openkritis.de/eu/eu-nis-2-germany.html",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://kaitosec.app/en/blog/nis2-in-deutschland-was-muessen-unternehmen-2026-wissen",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.securitytoday.de/en/2026/02/14/nis2-checklist-2026-what-companies-need-to-implement-now/",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Information_security_regulations",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Electric_vehicle_charging_infrastructure_security",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.dlapiper.com/en/insights/publications/2026/02/nis-2-directive-transposed-in-germany",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "Which Cyber Resilience Act requirements apply to predictive-maintenance software and connected sensors, and what are the key compliance deadlines?",
+     "intent": "regulation",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "wikipedia"
+     ],
+     "queries": {
+      "duckduckgo": "Which Cyber Resilience Act requirements and deadlines apply to predictive maintenance software and connected industrial sensors?",
+      "wikipedia": "Cyber Resilience Act"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "wikipedia": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.cyberresilienceact.eu/explained.html",
+       "rating": 2
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Information_security_regulations",
+       "rating": 0
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Cyber_Resilience_Act",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/IEC_62443",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://neurocontrols.io/en/blog/cyber-resilience-act-connected-sensors/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.cra-toolkit.com/cyber-resilience-act",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.eaton.com/us/en-us/company/news-insights/cybersecurity/eu-cyber-resilience-act.html",
+       "rating": 1
+      },
+      {
+       "source": "wikipedia",
+       "url": "https://en.wikipedia.org/wiki/Software_supply_chain",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What security criteria and certifications such as IEC 62443, ISO 27001 and SBOM delivery should be used to evaluate a predictive-maintenance vendor?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What security criteria and certifications like IEC 62443, ISO 27001 and SBOM should I require when evaluating a predictive maintenance vendor?",
+      "arxiv": "IEC 62443 vendor security assessment industrial"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://harpoonconsulting.net/ot-security-frameworks-explained/",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2310.08996v3",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2602.08165v2",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2111.11714v1",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.ssh.com/blog/cybersecurity-regulations-iec-62443-and-iso-27001-faq-with-ot-security-experts",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.intertek.com/blog/2024/06-11-securing-digital-and-physical-worlds-with-iec-62443-and-iso-27001/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.isa.org/getmedia/12ce5956-3047-4820-899c-5158722039d9/ISAGCA_Applying-ISO-IEC-27001-2-and-the-62443-Series_White-Paper_2025.pdf",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2107.11537v1",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do cloud, on-premises and edge deployment of predictive maintenance affect NIS2 and CRA risk, data sovereignty and vendor lock-in for German manufacturers?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "How do cloud, on-premises and edge deployment of predictive maintenance compare for NIS2 and CRA risk, data sovereignty and vendor lock-in in Germany?"
+     },
+     "results_per_source": {
+      "duckduckgo": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://www.balluff.com/en-ca/blog/edge-vs-cloud-in-predictive-maintenance",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.nextgcloud.com/use-cases/manufacturing/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://ifactoryapp.com/predictive-maintenance/on-premise-ai-vs-cloud-predictive-maintenance-edge-matters",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://ifactoryapp.com/predictive-maintenance/on-premise-vs-cloud-predictive-maintenance-decision-framework",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What contract clauses and costs should a manufacturer negotiate with a predictive-maintenance vendor for incident reporting, patch support periods, audit rights and liability?",
+     "intent": "cost",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo"
+     ],
+     "queries": {
+      "duckduckgo": "What contract clauses on incident reporting, security patch support, audit rights and liability should a manufacturer negotiate with a predictive maintenance vendor, and what do they cost?"
+     },
+     "results_per_source": {
+      "duckduckgo": 0
+     },
+     "rated": [],
+     "judge_failed": false
+    }
+   ]
+  },
+  {
+   "level": "hard",
+   "topic": "What measured evidence exists that AI coding assistants change developer productivity and code quality in large companies?",
+   "plan_mode": "json",
+   "questions": [
+    {
+     "question": "What do randomized controlled trials show about AI coding assistants' effect on developer task completion speed in large companies?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "What do randomized controlled trials show about AI coding assistants' effect on developer task completion speed in large companies?",
+      "arxiv": "randomized controlled trial AI coding assistant developer"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://economics.mit.edu/sites/default/files/inline-files/draft_copilot_experiments.pdf",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2603.23525v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/html/2410.12944v1",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.researchgate.net/publication/385009933_How_much_does_AI_impact_development_speed_An_enterprise-based_randomized_controlled_trial",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2611.09870v1",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2603.28944v2",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2410.12944",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2112.01298v2",
+       "rating": 0
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What did METR's trial find about experienced open-source developers' speed with AI tools, and how does it differ from the large-company field experiments?",
+     "intent": "comparison",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "github",
+      "hackernews"
+     ],
+     "queries": {
+      "duckduckgo": "What did METR's trial find about experienced developers' speed with AI tools compared with large-company field experiments?",
+      "github": "METR developer productivity study",
+      "hackernews": "METR AI developers slower study"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "github": 1,
+      "hackernews": 1
+     },
+     "rated": [
+      {
+       "source": "github",
+       "url": "https://github.com/METR/Measuring-Early-2025-AI-on-Exp-OSS-Devs",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://scienceblog.com/t-a-randomized-trial-by-metr-found-that-experienced-developers-completed-real-coding-tasks-19-slower-when-allowed-to-use-ai-tools-yet-afterwards-they-estimated-on-average-that-ai-had-made-them-20-fast/",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/abs/2507.09089",
+       "rating": 2
+      },
+      {
+       "source": "hackernews",
+       "url": "https://tolearn.blog/blog/ai-coding-tools-slower-productivity-paradox",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://metr.org/Early_2025_AI_Experienced_OS_Devs_Study-paper.pdf",
+       "rating": 2
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "How do AI coding assistants measurably affect code quality, such as defects, bugs, security vulnerabilities, and code churn?",
+     "intent": "paper",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "github",
+      "arxiv"
+     ],
+     "queries": {
+      "duckduckgo": "How do AI coding assistants measurably affect code quality, including defects, bugs, security vulnerabilities, and code churn?",
+      "github": "AI code quality churn analysis",
+      "arxiv": "AI generated code quality defects security vulnerabilities"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "github": 1,
+      "arxiv": 4
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/pdf/2605.23135",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://arxiv.org/pdf/2508.21634",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://ieeexplore.ieee.org/abstract/document/11229706",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2506.11022v2",
+       "rating": 2
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.researchgate.net/publication/399614892_Impact_of_AI_Coding_Assistants_on_Developer_Productivity_and_Code_Quality",
+       "rating": 1
+      },
+      {
+       "source": "github",
+       "url": "https://github.com/Bo-Neau/runbook",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2403.15600v1",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/1711.00795v1",
+       "rating": 0
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2608.16187v1",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "What internal metrics have large companies like Google, Microsoft, Meta, or Amazon reported on AI coding assistant adoption, acceptance rates, and delivery outcomes?",
+     "intent": "news",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "hackernews"
+     ],
+     "queries": {
+      "duckduckgo": "What internal metrics have Google, Microsoft, Meta, or Amazon reported on AI coding assistant adoption, acceptance rates, and delivery outcomes?",
+      "hackernews": "Google AI generated code percent"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "hackernews": 1
+     },
+     "rated": [
+      {
+       "source": "duckduckgo",
+       "url": "https://cloud.google.com/blog/products/ai-machine-learning/announcing-the-2025-dora-report",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://uvik.net/blog/ai-coding-assistant-statistics/",
+       "rating": 1
+      },
+      {
+       "source": "hackernews",
+       "url": "https://news.ycombinator.com/item?id=45951062",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://sqmagazine.co.uk/ai-coding-statistics/",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://quashbugs.com/blog/ai-coding-assistant-statistics",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    },
+    {
+     "question": "Which metrics and frameworks, such as DORA, SPACE, or telemetry, are used to measure AI coding assistant impact, and what are their limitations?",
+     "intent": "how-to",
+     "mode": "fusion",
+     "sources": [
+      "duckduckgo",
+      "arxiv",
+      "github"
+     ],
+     "queries": {
+      "duckduckgo": "Which metrics and frameworks, such as DORA, SPACE, or telemetry, are used to measure AI coding assistant impact, and what are their limitations?",
+      "arxiv": "measuring developer productivity AI assistants SPACE DORA",
+      "github": "developer productivity metrics DORA"
+     },
+     "results_per_source": {
+      "duckduckgo": 4,
+      "arxiv": 4,
+      "github": 4
+     },
+     "rated": [
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2603.28944v2",
+       "rating": 0
+      },
+      {
+       "source": "github",
+       "url": "https://github.com/rohit91jacob/atlassian-dx-productivity-aws",
+       "rating": 1
+      },
+      {
+       "source": "github",
+       "url": "https://github.com/Vansh2708-code/Developer-Productivity-Intelligence-Platform",
+       "rating": 1
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.bing.com/aclick?ld=e8QgCeV6JnnX11S3cpM8aQBzVUCUyb9jzkGnk4KaM7lTpmBI95jpLRXKMbkGN6aDF74gT4QTzlJ-J2xe1LK7-LuNb0UTgQHBgPJfO1lW27gmngnuu5Ii5izKEvlvwivaaklvzBotowc1HWmj9AOWRqB3ThnPwXQbdrdQztd-H5FB_LlyCIhtjVoFK8yGeguDiCDJSlsA&u=aHR0cHMlM2ElMmYlMmZ3d3cuc3BsdW5rLmNvbSUyZmVuX3VzJTJmZm9ybSUyZm9wZW50ZWxlbWV0cnktbXl0aC1idXN0ZXJzLmh0bWwlM2Z1dG1fY2FtcGFpZ24lM2RiaW5nX2VtZWFfSEFNX2VuX3NlYXJjaF9nZW5lcmljX29ic2VydmFiaWxpdHlfZGV2b3BzJTI2dXRtX3NvdXJjZSUzZGJpbmclMjZ1dG1fbWVkaXVtJTNkY3BjJTI2dXRtX2NvbnRlbnQlM2RPdGVsX015dGhidXN0ZXJzX0VCJTI2dXRtX3Rlcm0lM2R0ZWxlbWV0cnklMjZkZXZpY2UlM2RjJTI2X2J0JTNkNzE2NzQ3MDI1MDkxOTMlMjZfYm0lM2RwJTI2bXNjbGtpZCUzZDFjZDRlYTA1MzNkODFmYjE5OWY0ODExMWI5MjYwMDM0&rlid=1cd4ea0533d81fb199f48111b9260034",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.gitkraken.com/blog/proving-ai-impact-dora-and-velocity-metrics-guide-2026",
+       "rating": 2
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2611.09870v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://dora.dev/research/2025/dora-report/",
+       "rating": 2
+      },
+      {
+       "source": "github",
+       "url": "https://github.com/Mokshitha-nelluri/github-developer-metrics-dashboard",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2501.02842v1",
+       "rating": 0
+      },
+      {
+       "source": "duckduckgo",
+       "url": "https://www.bing.com/aclick?ld=e8xyn1HNQmQmR8YmMVxRHetDVUCUwePF6S8kX1B-CFsmEedds5lGM1HlDZnpdKSzyMmqRugZ8rfyOgW_4Z53x3Zl0BEvDLsVFlJnaixgFbzCLVdg71q1hJ1cAUPYz34NuwIYgEsBwDNGIp_nvvcijWs60-div_ujEiqDMDqN6tv96xNGChDHMCxJl0yiLyC0LY1jMnXA&u=aHR0cHMlM2ElMmYlMmZsaW5lYXJiLmlvJTJmcmVzb3VyY2VzJTJmZ2FydG5lci1tYWdpYy1xdWFkcmFudC1kcGktcGxhdGZvcm1zLTIwMjYlM2ZfYnQlM2QlMjZfYmslM2Rkb3JhJTI1MjBtZXRyaWNzJTI1MjBzb2Z0d2FyZSUyNl9ibSUzZHAlMjZfYm4lM2RvJTI2X2JnJTNkMTIzOTE1MTEwMDA5OTM1NyUyNnV0bV90ZXJtJTNkZG9yYSUyNTIwbWV0cmljcyUyNTIwc29mdHdhcmUlMjZ1dG1fbWVkaXVtJTNkJTI2dXRtX2NhbXBhaWduJTNkQmluZ19Eb3JhLU1ldHJpY3MtTkVXJTI2dXRtX3NvdXJjZSUzZGJpbmclMjZtc2Nsa2lkJTNkMGNmOWE4MWRhOTc0MTkzNWFmMDBjMzA5MjM4YWE1YTElMjZ1dG1fY29udGVudCUzZERPUkElMjUyME1ldHJpY3MlMjUyMC0lMjUyMFRvb2xzJTI1MjAlMjUyNiUyNTIwU29mdHdhcmU&rlid=0cf9a81da9741935af00c309238aa5a1",
+       "rating": 1
+      },
+      {
+       "source": "arxiv",
+       "url": "http://arxiv.org/abs/2507.03156v3",
+       "rating": 2
+      },
+      {
+       "source": "github",
+       "url": "https://github.com/worlds-biggest-software-project/020-developer-experience-analytics",
+       "rating": 1
+      }
+     ],
+     "judge_failed": false
+    }
+   ]
+  }
+ ]
+}
