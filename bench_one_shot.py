@@ -38,7 +38,7 @@ async def main() -> None:
     topic = sys.argv[1]
     print(f"Topic: {topic!r}")
     print(f"LLM_BACKEND: {os.getenv('LLM_BACKEND', 'glm')}")
-    print(f"Starting pipeline...\n")
+    print("Starting pipeline...\n")
 
     start = time.perf_counter()
     # depth is a string the planner reads in its prompt: "brief" or "detailed".
@@ -78,9 +78,9 @@ async def main() -> None:
     print(f"{'='*60}")
 
     # Format something we can paste straight into the cheat sheet:
-    print(f"\nFor the cheat sheet:")
+    print("\nFor the cheat sheet:")
     print(f"  Pipeline: {elapsed/60:.1f} min, {len(report.sources)} sources cited.")
-    print(f"  Compare against your manual time on the same topic to compute the ratio.")
+    print("  Compare against your manual time on the same topic to compute the ratio.")
 
 
 if __name__ == "__main__":

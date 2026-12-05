@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from app import usage as usage_mod
 from app.graph.pipeline import COMPILED_GRAPH, run_pipeline, state_to_report
 from app.guards import client_ip, guards
-from app.models.schemas import PipelineState, ResearchRequest, ResearchReport
+from app.models.schemas import PipelineState, ResearchReport, ResearchRequest
 from app.monitoring import RunRecord, record_run
 from app.observability import observe
 
@@ -221,13 +221,14 @@ async def research_stream(request: ResearchRequest, http_request: Request):
         # events around it. Keeps the SSE contract identical.
         if request.engine == "crew":
             try:
+                import asyncio as _aio
+
+                from app.agents.researcher import _run_researcher_async
                 from app.crew.pipeline import (
                     _build_planner_crew,
                     _build_writer_crew,
                     _parse_plan_output,
                 )
-                from app.agents.researcher import _run_researcher_async
-                import asyncio as _aio
 
                 # Phase 1 — Planner
                 yield _sse(

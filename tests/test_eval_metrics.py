@@ -1,7 +1,7 @@
 """Tests for the cheap eval metrics (no LLM calls)."""
 import pytest
 
-from app.models.schemas import CritiqueReport, CritiqueVerdict, ResearchReport, Source
+from app.models.schemas import CritiqueReport, ResearchReport, Source
 from eval.metrics import (
     TopicResult,
     TopicSpec,

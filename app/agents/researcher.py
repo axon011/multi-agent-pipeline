@@ -4,8 +4,8 @@ import re
 
 from langchain_core.prompts import ChatPromptTemplate
 
-from app.models.schemas import PipelineState
 from app.config import worker_model_label
+from app.models.schemas import PipelineState
 from app.observability import observe, trace_llm, update_current
 from app.tools.router import explain_routing, route_sources
 from app.tools.search import (
@@ -116,7 +116,7 @@ async def _research_one_question(
         ):
             response = await asyncio.to_thread(chain.invoke, payload)
             update_current(output=response.content)
-    except Exception as exc:
+    except Exception:
         logger.exception("LLM invoke failed for question %r", cleaned)
         raise
 

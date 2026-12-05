@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from typing import Any, Iterator
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,8 @@ _client: Any = None
 
 if LANGFUSE_ENABLED:
     try:
-        from langfuse import Langfuse, observe as _lf_observe  # type: ignore
+        from langfuse import Langfuse  # type: ignore
+        from langfuse import observe as _lf_observe
 
         _client = Langfuse(
             public_key=_PUBLIC,
