@@ -40,44 +40,46 @@ class SearchResult:
         }
 
 
+WEB_SEARCH_ATTEMPTS = 2
+
+
 def web_search(query: str, max_results: int = 5) -> list[SearchResult]:
-    """Synchronous DuckDuckGo search. Returns list of SearchResult.
+    """Synchronous web search through the `ddgs` package. Returns list of SearchResult.
 
-    Forces region=wt-wt (worldwide) so the user's local IP doesn't bias DDG
-    toward localized e-commerce junk (e.g. German shopping pages for English
-    research queries).
+    `ddgs` is a metasearch client: with its default backend it asks several
+    engines in random order (DuckDuckGo, Bing, Brave, ...), so results vary
+    between calls and one call can fail when the engines it picked are
+    blocked. A failed or empty call is tried once more.
+
+    Forces region=wt-wt (worldwide) so the user's local IP doesn't bias the
+    engines toward localized e-commerce junk (e.g. German shopping pages for
+    English research queries).
     """
-    try:
-        from ddgs import DDGS
+    from ddgs import DDGS
 
-        with DDGS() as ddgs:
-            # Over-fetch and then filter so we still hit max_results after dropping junk.
-            raw = list(
-                ddgs.text(
-                    query,
-                    region="wt-wt",
-                    safesearch="moderate",
-                    max_results=max_results * 2,
+    raw: list[dict] = []
+    for attempt in range(1, WEB_SEARCH_ATTEMPTS + 1):
+        try:
+            with DDGS() as ddgs:
+                # Over-fetch and then filter so we still hit max_results after dropping junk.
+                raw = list(
+                    ddgs.text(query, region="wt-wt", safesearch="moderate", max_results=max_results * 2)
                 )
-            )
-        out: list[SearchResult] = []
-        for r in raw:
-            url = r.get("href", "") or r.get("url", "")
-            if _looks_like_junk(url):
-                continue
-            out.append(
-                SearchResult(
-                    title=r.get("title", ""),
-                    url=url,
-                    snippet=r.get("body", ""),
-                )
-            )
-            if len(out) >= max_results:
-                break
-        return out
-    except Exception as e:
-        logger.warning("Web search failed for query %r: %s", query, e)
-        return []
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Web search attempt %d failed for query %r: %s", attempt, query, str(e)[:200])
+            raw = []
+        if raw:
+            break
+
+    out: list[SearchResult] = []
+    for r in raw:
+        url = r.get("href", "") or r.get("url", "")
+        if _looks_like_junk(url):
+            continue
+        out.append(SearchResult(title=r.get("title", ""), url=url, snippet=r.get("body", "")))
+        if len(out) >= max_results:
+            break
+    return out
 
 
 _JUNK_TLDS = (".de", ".fr", ".it", ".es", ".ru", ".cn", ".jp", ".kr", ".pl", ".tr", ".br")
