@@ -6,7 +6,8 @@ from fastapi.responses import FileResponse
 
 from app.guards import guards
 from app.monitoring import store as metrics_store
-from app.observability import LANGFUSE_ENABLED, flush as langfuse_flush
+from app.observability import LANGFUSE_ENABLED
+from app.observability import flush as langfuse_flush
 from app.routes import research
 
 STATIC_DIR = Path(__file__).parent / "static"

@@ -1,7 +1,7 @@
 from langchain_core.prompts import ChatPromptTemplate
 
-from app.models.schemas import PipelineState
 from app.config import worker_model_label
+from app.models.schemas import PipelineState
 from app.observability import observe, trace_llm, update_current
 
 WRITE_PROMPT = ChatPromptTemplate.from_messages([

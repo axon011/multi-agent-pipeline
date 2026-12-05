@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 import app.main as main_mod
 import app.routes.research as routes
 from app import usage
-from app.guards import GuardSettings, Guards
+from app.guards import Guards, GuardSettings
 from app.models.schemas import CritiqueReport, ResearchReport
 from app.monitoring import MetricsStore
 

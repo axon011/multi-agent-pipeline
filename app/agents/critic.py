@@ -15,8 +15,8 @@ import re
 
 from langchain_core.prompts import ChatPromptTemplate
 
-from app.models.schemas import CritiqueReport, CritiqueVerdict, PipelineState
 from app.config import worker_model_label
+from app.models.schemas import CritiqueReport, CritiqueVerdict, PipelineState
 from app.observability import observe, trace_llm, update_current
 
 logger = logging.getLogger(__name__)
