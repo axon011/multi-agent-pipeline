@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
 
@@ -10,9 +10,34 @@ class SearchResult:
     title: str
     url: str
     snippet: str
+    source: str = ""  # which search client returned it
+    # Longer text the search API already returned (a full arXiv abstract).
+    text: str = ""
+    # Ranked page passages, filled by app.evidence when the page was read.
+    passages: list[dict] = field(default_factory=list)
+
+    @property
+    def evidence(self) -> str:
+        """The one text everybody sees for this source: researcher, critic and repair.
+
+        Page passages when the page was fetched, else the longest text the
+        search API gave. No caller truncates it further.
+        """
+        if self.passages:
+            return "\n".join(
+                (f"({p['heading']}) " if p.get("heading") else "") + p["text"] for p in self.passages
+            )
+        return self.text or self.snippet
 
     def to_dict(self) -> dict:
-        return {"title": self.title, "url": self.url, "snippet": self.snippet}
+        return {
+            "title": self.title,
+            "url": self.url,
+            "snippet": self.snippet,
+            "source": self.source,
+            "evidence": self.evidence,
+            "passages": self.passages,
+        }
 
 
 def web_search(query: str, max_results: int = 5) -> list[SearchResult]:
@@ -91,7 +116,7 @@ def format_results_for_prompt(results: list[SearchResult]) -> str:
         return "(no search results found)"
     lines = []
     for i, r in enumerate(results, 1):
-        lines.append(f"[{i}] {r.title}")
+        lines.append(f"[{i}] {r.title}" + (f" ({r.source})" if r.source else ""))
         lines.append(f"    URL: {r.url}")
-        lines.append(f"    {r.snippet}")
+        lines.append("    " + r.evidence.replace("\n", "\n    "))
     return "\n".join(lines)

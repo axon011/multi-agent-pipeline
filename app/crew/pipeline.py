@@ -26,7 +26,7 @@ os.environ.setdefault("OTEL_SDK_DISABLED", "true")
 
 from crewai import Agent, Crew, Process, Task
 
-from app.agents.researcher import _run_researcher_async
+from app.agents.researcher import arun_researcher
 from app.crew.llm import ClaudeCodeCrewLLM
 from app.graph.pipeline import state_to_report
 from app.models.schemas import PipelineState, ResearchReport
@@ -165,7 +165,7 @@ async def run_crew_pipeline(
         "enable_critic": enable_critic,
         "critique_iterations": 0,
     }
-    state = await _run_researcher_async(state)
+    state.update(await arun_researcher(state))
 
     # Phase 3 — Writer crew (CrewAI).
     notes_text = "\n\n".join(state.get("research_notes", []) or [])
