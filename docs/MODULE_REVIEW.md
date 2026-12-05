@@ -1,7 +1,7 @@
 # Module review before the Cloud Run deploy
 
 Status: review only, no code changes. Written 2026-12-01 on branch
-`axon011/redesign-proposal-pipeline-plan` (draft PR #2), commit `86ba25e`.
+`axon011/redesign-proposal-pipeline-plan` (draft PR #2), commit `0eb875e`.
 
 This builds on [REDESIGN_PROPOSAL.md](REDESIGN_PROPOSAL.md) and does not repeat it.
 The proposal looked at the pipeline as a whole. This file goes module by module and asks
@@ -12,7 +12,7 @@ what is worth doing after.
 
 Sources for every claim, in brackets:
 
-- **[code]** I read it in the file and line given. Line numbers are for commit `86ba25e`.
+- **[code]** I read it in the file and line given. Line numbers are for commit `0eb875e`.
 - **[probe]** I ran the module's own code offline with a fake LLM and fake search results.
   No network, no API calls, no cost. The probe scripts are not committed. Each probe is
   described next to its result, so it can be rerun.

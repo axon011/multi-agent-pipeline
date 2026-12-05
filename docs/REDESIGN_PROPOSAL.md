@@ -1,7 +1,7 @@
 # Redesign proposal: faster, cheaper, better grounded
 
 Status: proposal only, no code changes. Written 2026-12-01 against branch
-`axon011/deploy-monitored-cloud-demo` (PR #1, commit `4033a2c`).
+`axon011/deploy-monitored-cloud-demo` (PR #1, commit `8ad9cbf`).
 
 How to read the numbers. Every number has a source in brackets:
 
