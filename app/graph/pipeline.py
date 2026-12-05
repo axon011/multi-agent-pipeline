@@ -1,11 +1,9 @@
-import re
-
 from langgraph.graph import END, StateGraph
 
 from app.agents.critic import needs_repair, run_critic, run_writer_repair
 from app.agents.planner import run_planner
 from app.agents.researcher import arun_researcher
-from app.agents.writer import run_writer
+from app.agents.writer import run_writer, scrape_key_findings, scrape_summary
 from app.models.schemas import CritiqueReport, PipelineState, ResearchReport, Source
 
 
@@ -38,50 +36,12 @@ def build_graph():
 COMPILED_GRAPH = build_graph()
 
 
-_BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d+\.)\s+(.+)$")
-
-
-def _extract_key_findings(report: str, max_findings: int = 5) -> list[str]:
-    """Pull bullet points out of a markdown report."""
-    findings: list[str] = []
-    in_findings_section = False
-
-    for line in report.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-
-        # Detect a "Key Findings" header so we prefer those bullets
-        if re.match(r"^#{1,4}\s*key findings", stripped, re.IGNORECASE):
-            in_findings_section = True
-            continue
-        if stripped.startswith("#"):
-            in_findings_section = False
-
-        match = _BULLET_RE.match(line)
-        if match:
-            text = match.group(1).strip().strip("*_`")
-            if len(text) > 20:  # skip tiny bullets like single words
-                findings.append(text)
-                if in_findings_section and len(findings) >= max_findings:
-                    break
-
-    return findings[:max_findings]
-
-
-def _build_summary(report: str, max_chars: int = 400) -> str:
-    """Take the first meaningful paragraph as the summary."""
-    paragraphs = [p.strip() for p in report.split("\n\n") if p.strip()]
-    for p in paragraphs:
-        clean = p.lstrip("#").strip()
-        if len(clean) >= 60 and not clean.startswith(("**Executive", "Author")):
-            return clean[:max_chars] + ("…" if len(clean) > max_chars else "")
-    return report[:max_chars]
-
-
 def state_to_report(topic: str, final_state: PipelineState) -> ResearchReport:
     report_text = final_state.get("report", "")
-    findings = _extract_key_findings(report_text)
+    # The writer returns summary and key findings as fields. Scraping the
+    # Markdown is only the fallback for a reply that was not structured.
+    summary = final_state.get("summary") or scrape_summary(report_text)
+    findings = final_state.get("key_findings") or scrape_key_findings(report_text)
     sources_raw = final_state.get("sources", []) or []
 
     sources = [
@@ -89,6 +49,8 @@ def state_to_report(topic: str, final_state: PipelineState) -> ResearchReport:
             title=s.get("title", ""),
             url=s.get("url", ""),
             snippet=s.get("snippet", ""),
+            evidence=s.get("evidence", ""),
+            source=s.get("source", ""),
         )
         for s in sources_raw
     ]
@@ -98,12 +60,14 @@ def state_to_report(topic: str, final_state: PipelineState) -> ResearchReport:
 
     return ResearchReport(
         topic=topic,
-        summary=_build_summary(report_text),
+        summary=summary,
         key_findings=findings or ["See full report"],
         full_report=report_text,
         sources=sources,
         word_count=len(report_text.split()),
         critique=critique,
+        flags=sorted(set(final_state.get("flags") or [])),
+        failed_questions=final_state.get("research_failed") or [],
     )
 
 

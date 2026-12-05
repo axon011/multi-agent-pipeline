@@ -176,3 +176,17 @@ async def acall(runnable, payload, *, cli: bool):
         return await runnable.ainvoke(payload)
     async with _cli_lock():
         return await asyncio.to_thread(runnable.invoke, payload)
+
+
+# Set to False after a backend rejects a JSON-schema request, so the pipeline
+# does not pay for a failing structured call on every run.
+_structured_ok = True
+
+
+def use_structured_output(cli: bool) -> bool:
+    return not cli and STRUCTURED_OUTPUT != "off" and _structured_ok
+
+
+def structured_output_failed() -> None:
+    global _structured_ok
+    _structured_ok = False
