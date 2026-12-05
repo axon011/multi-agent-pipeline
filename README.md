@@ -39,7 +39,7 @@ yet (see the demo line above).
   own query, then answers the question from what came back. A question with no
   search results gets no LLM call and is reported as unanswered. The source
   list of the report holds only results the model was shown.
-- **Evidence** (`app/evidence/`). Search snippets are 150 to 240 characters,
+- **Evidence** (`app/evidence/`). Search snippets are a sentence or two,
   too short to check a claim against. This package fetches the pages
   (robots.txt respected, 3 s timeout, 2 MB cap, a day's cache), extracts the
   text (trafilatura, readability-lxml as fallback, PyMuPDF for PDFs), splits
@@ -72,8 +72,8 @@ yet (see the demo line above).
 - **Local runs without a paid key.** `LLM_BACKEND=claude` sends every call
   through a logged-in Claude CLI. The CLI is started without your own
   settings, hooks, plugins, MCP servers and memory (`claude_isolation_options`
-  in `app/config.py`). Without that, a personal memory note showed up inside a
-  generated report.
+  in `app/config.py`). Without that, text from the local user's own notes can
+  end up inside a generated report.
 - **Tracing.** Agents and LLM calls are wrapped in Langfuse spans when
   `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, and do nothing
   otherwise (`app/observability.py`).
@@ -190,7 +190,7 @@ python -m eval.run --engine crew
 
 ### Search step, measured
 
-One run on 2026-12-05 on commit `acd96fe`, planner and judge on Claude Sonnet
+One run on 2026-12-05 on commit `cb6b7eb`, planner and judge on Claude Sonnet
 through the isolated CLI. 8 topics that were not used while designing the
 planner and router, 5 questions each. The judge sees title and snippet of each
 result, shuffled, without source names, and rates it 2 (useful evidence), 1
@@ -268,7 +268,7 @@ configurable in `infra/terraform/variables.tf`:
 - 100 runs per UTC day in total, and no new runs after $1 of LLM spend that day
 - the daily counters live in a GCS object, so scale-to-zero restarts don't reset them
 - at most 2 runs at once, 1 Cloud Run instance
-- 1,200 output tokens per LLM call, 60,000 tokens per request
+- 1,200 output tokens per LLM call (2,500 for the writer and the repair call), 60,000 tokens per request
 - brief depth and critic forced on, either engine, topics up to 200 characters
 - a cheap default model (Gemini Flash-Lite through its OpenAI-compatible API)
 
@@ -285,11 +285,11 @@ per-run rows are in [`measurements/`](measurements/).
 | Local, isolated Claude CLI (Sonnet), CrewAI, 2026-12-05 | 2 of 2 ok | 45 s / 63 s | 33k | $0.17 API-equivalent | 0.84 (0.82 and 0.86) |
 | Before the redesign: local Claude CLI (Sonnet), 2026-12-01 | 5 of 5 ok | 240 s / 269 s | 259k (97% input) | $0.63 API-equivalent | 0.59 (range 0.55 to 0.63) |
 
-How to read these rows. They are local baselines on a developer machine, not
+How to read these rows. They are local baselines on one machine, not
 the demo. Brief depth, the first topics of `eval/topics.yaml`, sequential.
 
 The drop from 240 s to 44 s and from 259k to 33k tokens has two causes that
-this table cannot separate: the CLI no longer loads the developer's personal
+this table cannot separate: the CLI no longer loads the local user's own
 setup into every call (see `measurements/cli-isolation-20261205.md`), and
 brief depth now plans 3 questions instead of up to 5. A LangGraph run made 6
 to 8 LLM calls: 1 planner, 3 researcher, 1 writer, 1 judge, and 2 more when a
@@ -297,7 +297,7 @@ repair ran (1 of the 5 runs). Reports were 416 to 543 words against a target
 of about 450.
 
 The two critic scores are not the same measurement. The old critic checked
-only cited sentences against 150 to 240 character snippets. The new one counts
+only cited sentences against short search snippets. The new one counts
 every sentence in the findings and the analysis and checks it against page
 passages. So 0.84 against 0.59 says the new reports pass the new check more
 often than the old reports passed the old one. It does not say reports are
