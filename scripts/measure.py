@@ -55,12 +55,12 @@ def parse_sse(lines) -> list[tuple[str, dict]]:
     return events
 
 
-def run_once(client: httpx.Client, base_url: str, topic: str, depth: str) -> dict:
+def run_once(client: httpx.Client, base_url: str, topic: str, depth: str, engine: str = "langgraph") -> dict:
     started = time.perf_counter()
     with client.stream(
         "POST",
         f"{base_url}/research/stream",
-        json={"topic": topic, "depth": depth},
+        json={"topic": topic, "depth": depth, "engine": engine},
         timeout=httpx.Timeout(900.0, connect=30.0),
     ) as r:
         if r.status_code != 200:
@@ -77,7 +77,12 @@ def run_once(client: httpx.Client, base_url: str, topic: str, depth: str) -> dic
         "error": (error or {}).get("message"),
         "wall_s": round(wall, 2),
         "events": names,
+        "engine": engine,
         "word_count": (complete or {}).get("word_count"),
+        "flags": (complete or {}).get("flags", []),
+        "failed_questions": len((complete or {}).get("failed_questions", []) or []),
+        "claims": len(((complete or {}).get("critique") or {}).get("verdicts", []) or []),
+        "repaired": bool(((complete or {}).get("critique") or {}).get("repaired")),
         "source_count": len((complete or {}).get("sources", []) or []),
         **metrics,
     }
@@ -138,6 +143,7 @@ def main() -> int:
     ap.add_argument("--base-url", default="http://localhost:8000")
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--depth", default="brief", choices=["brief", "detailed"])
+    ap.add_argument("--engine", default="langgraph", choices=["langgraph", "crew"])
     ap.add_argument("--label", default="local")
     ap.add_argument("--topics", type=Path, default=ROOT / "eval" / "topics.yaml")
     ap.add_argument("--out", type=Path, default=ROOT / "measurements")
@@ -154,7 +160,7 @@ def main() -> int:
         for i in range(args.runs):
             topic = topics[i % len(topics)]
             print(f"[{i + 1}/{args.runs}] {topic}", flush=True)
-            result = run_once(client, base, topic, args.depth)
+            result = run_once(client, base, topic, args.depth, args.engine)
             print(f"    -> {result['status']} {result.get('latency_s', '')} s "
                   f"${result.get('cost_usd', '')} critic={result.get('critic_score')}", flush=True)
             runs.append(result)
