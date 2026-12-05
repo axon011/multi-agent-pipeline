@@ -234,6 +234,9 @@ async def plan_questions(topic: str, depth: str, llm, *, cli: bool, structured: 
 
             if isinstance(exc, TokenBudgetExceeded):
                 raise
+            from app.config import structured_output_failed
+
+            structured_output_failed()
             notes.append(f"structured output failed: {type(exc).__name__}")
             logger.warning("planner structured output failed, using the JSON prompt: %r", exc)
 
@@ -269,10 +272,10 @@ def plan_to_state(plan: Plan) -> dict:
 @observe(name="planner", as_type="agent", capture_input=False, capture_output=False)
 async def run_planner(state: PipelineState) -> dict:
     from app.config import (
-        STRUCTURED_OUTPUT,
         get_planner_llm,
         planner_model_label,
         planner_uses_cli,
+        use_structured_output,
     )
 
     use_opus = bool(state.get("use_opus_planner"))
@@ -288,7 +291,7 @@ async def run_planner(state: PipelineState) -> dict:
             state["depth"],
             llm,
             cli=cli,
-            structured=not cli and STRUCTURED_OUTPUT != "off",
+            structured=use_structured_output(cli),
         )
         update_current(output={"mode": plan.mode, "questions": plan.questions})
     return plan_to_state(plan)
