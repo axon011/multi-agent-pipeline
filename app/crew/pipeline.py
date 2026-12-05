@@ -187,39 +187,12 @@ async def run_crew_pipeline(
             update_current(output=getattr(write_result, "raw", str(write_result)))
         state["report"] = getattr(write_result, "raw", str(write_result))
 
-    # Phase 4 — Critic + optional one-shot repair (shared with LangGraph engine).
+    # Phase 4 — Critic and repair loop (shared with the LangGraph engine).
     if enable_critic and state.get("report", "").strip():
-        from app.agents.critic import (
-            REPAIR_THRESHOLD,
-            _critique_async,
-            repair_report,
-        )
-        from app.config import get_llm
+        from app.agents.critic import critique_and_repair
 
-        critic_llm = get_llm(temperature=0.1)
-        critique = await _critique_async(
-            state["report"], state.get("sources", []) or [], critic_llm
-        )
-        state["critique"] = critique.model_dump()
-        has_unsupported = any(
-            v.verdict == "unsupported" for v in critique.verdicts
-        )
-        if critique.score < REPAIR_THRESHOLD and has_unsupported:
-            repair_llm = get_llm(temperature=0.4)
-            revised = await repair_report(
-                state["report"],
-                critique,
-                state.get("sources", []) or [],
-                repair_llm,
-            )
-            state["report"] = revised
-            rechecked = await _critique_async(
-                revised, state.get("sources", []) or [], critic_llm
-            )
-            rechecked.repaired = True
-            rechecked.iterations = 2
-            state["critique"] = rechecked.model_dump()
-            state["critique_iterations"] = 1
+        async for _node, _delta in critique_and_repair(state):
+            pass
 
     report = state_to_report(topic, state)
     update_current_trace(

@@ -182,8 +182,8 @@ def test_citations_resolve_to_the_source_the_llm_actually_saw():
 
     # Every "Fact from X [N]" must point at the source titled X.
     report = "\n".join(merged["research_notes"])
-    cited = [c for c in extract_claims(report) if c[1]]
+    cited = [c for c in extract_claims(report) if c.indices]
     assert len(cited) == 4
-    for claim, indices in cited:
-        expected_title = re.search(r"Fact from (\S+)", claim).group(1)
-        assert [sources[i - 1]["title"] for i in indices] == [expected_title], claim
+    for claim in cited:
+        expected_title = re.search(r"Fact from (\S+)", claim.text).group(1)
+        assert [sources[i - 1]["title"] for i in claim.indices] == [expected_title], claim.text

@@ -53,7 +53,8 @@ class PipelineState(TypedDict, total=False):
     # Critic state — None until critic runs. critique_iterations tracks
     # how many writer-repair passes have run so we cap the loop.
     critique: dict
-    critique_iterations: int
+    critique_iterations: int  # repair rounds done
+    repair_decision: str  # set by the critic: "repair" or "end"
     enable_critic: bool
 
 

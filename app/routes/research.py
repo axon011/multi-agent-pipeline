@@ -164,6 +164,18 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def _critique_event(critique: dict) -> dict:
+    verdicts = critique.get("verdicts", [])
+    return {
+        "score": critique.get("score"),
+        "status": critique.get("status", "ok"),
+        "supported": sum(1 for v in verdicts if v.get("verdict") == "supported"),
+        "unsupported": sum(1 for v in verdicts if v.get("verdict") == "unsupported"),
+        "total_claims": len(verdicts),
+        "repaired": critique.get("repaired", False),
+    }
+
+
 STAGE_LABELS = {
     "planner": "Planning research questions",
     "researcher": "Searching the web and synthesizing findings",
@@ -199,7 +211,7 @@ async def research_stream(request: ResearchRequest, http_request: Request):
         "research": "researcher",
         "routing": "researcher",
     }
-    CRITIQUE_OWNERS = {"critic", "writer_repair"}
+    CRITIQUE_OWNERS = {"critic"}
 
     async def event_generator(outcome: dict):
         yield _sse(
@@ -290,73 +302,16 @@ async def research_stream(request: ResearchRequest, http_request: Request):
                         write_result, "raw", str(write_result)
                     )
 
-                # Phase 4 — Critic + optional repair (CrewAI streaming)
+                # Phase 4 — Critic and repair loop (shared with the LangGraph engine)
                 if request.enable_critic and merged_state.get("report", "").strip():
-                    from app.agents.critic import (
-                        REPAIR_THRESHOLD,
-                        _critique_async,
-                        repair_report,
-                    )
-                    from app.config import get_llm
+                    from app.agents.critic import critique_and_repair
 
-                    yield _sse(
-                        "stage",
-                        {"node": "critic", "label": STAGE_LABELS["critic"]},
-                    )
-                    critic_llm = get_llm(temperature=0.1)
-                    critique = await _critique_async(
-                        merged_state["report"],
-                        merged_state.get("sources", []) or [],
-                        critic_llm,
-                    )
-                    merged_state["critique"] = critique.model_dump()
-                    yield _sse(
-                        "critique",
-                        {
-                            "score": critique.score,
-                            "supported": critique.supported_count,
-                            "unsupported": critique.unsupported_count,
-                            "total_claims": len(critique.verdicts),
-                            "repaired": False,
-                        },
-                    )
-                    if (
-                        critique.score < REPAIR_THRESHOLD
-                        and critique.unsupported_count > 0
-                    ):
-                        yield _sse(
-                            "stage",
-                            {
-                                "node": "writer_repair",
-                                "label": STAGE_LABELS["writer_repair"],
-                            },
-                        )
-                        repair_llm = get_llm(temperature=0.4)
-                        revised = await repair_report(
-                            merged_state["report"],
-                            critique,
-                            merged_state.get("sources", []) or [],
-                            repair_llm,
-                        )
-                        merged_state["report"] = revised
-                        rechecked = await _critique_async(
-                            revised,
-                            merged_state.get("sources", []) or [],
-                            critic_llm,
-                        )
-                        rechecked.repaired = True
-                        rechecked.iterations = 2
-                        merged_state["critique"] = rechecked.model_dump()
-                        yield _sse(
-                            "critique",
-                            {
-                                "score": rechecked.score,
-                                "supported": rechecked.supported_count,
-                                "unsupported": rechecked.unsupported_count,
-                                "total_claims": len(rechecked.verdicts),
-                                "repaired": True,
-                            },
-                        )
+                    yield _sse("stage", {"node": "critic", "label": STAGE_LABELS["critic"]})
+                    async for node, delta in critique_and_repair(merged_state):
+                        if node == "writer_repair":
+                            yield _sse("stage", {"node": node, "label": STAGE_LABELS[node]})
+                        elif delta.get("critique"):
+                            yield _sse("critique", _critique_event(delta["critique"]))
 
                 report = state_to_report(request.topic, merged_state)
                 outcome["report"] = report
@@ -429,25 +384,7 @@ async def research_stream(request: ResearchRequest, http_request: Request):
                         )
 
                     if node_name in CRITIQUE_OWNERS and src.get("critique"):
-                        critique_dict = src["critique"]
-                        yield _sse(
-                            "critique",
-                            {
-                                "score": critique_dict.get("score"),
-                                "supported": sum(
-                                    1
-                                    for v in critique_dict.get("verdicts", [])
-                                    if v.get("verdict") == "supported"
-                                ),
-                                "unsupported": sum(
-                                    1
-                                    for v in critique_dict.get("verdicts", [])
-                                    if v.get("verdict") == "unsupported"
-                                ),
-                                "total_claims": len(critique_dict.get("verdicts", [])),
-                                "repaired": critique_dict.get("repaired", False),
-                            },
-                        )
+                        yield _sse("critique", _critique_event(src["critique"]))
 
             report = state_to_report(request.topic, merged_state)
             outcome["report"] = report

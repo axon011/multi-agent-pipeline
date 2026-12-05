@@ -816,7 +816,7 @@
                         <span><strong>Words:</strong> ${report.word_count}</span>
                         <span><strong>Sources:</strong> ${report.sources?.length ?? 0}</span>
                         <span><strong>Findings:</strong> ${report.key_findings?.length ?? 0}</span>
-                        ${report.critique ? `<span><strong>Citation grounding:</strong> ${Math.round(report.critique.score * 100)}%${report.critique.repaired ? ' (after repair)' : ''}</span>` : ''}
+                        ${report.critique ? `<span><strong>Citation grounding:</strong> ${report.critique.score === null || report.critique.score === undefined ? 'not verified (critic failed)' : Math.round(report.critique.score * 100) + '%'}${report.critique.repaired ? ' (after repair)' : ''}</span>` : ''}
                     </div>
                     <div class="report-content">${DOMPurify.sanitize(marked.parse(report.full_report || ''))}</div>
                 </div>
