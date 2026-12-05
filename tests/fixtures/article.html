@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>LoRA explained - Example Blog</title>
+<script>window.analytics = {track: function(){}};</script>
+<style>.nav{color:red}</style></head>
+<body>
+<nav class="nav"><a href="/">Home</a> | <a href="/about">About</a> | <a href="/pricing">Pricing</a></nav>
+<article>
+<h1>LoRA explained</h1>
+<p>Low-Rank Adaptation (LoRA) freezes the pretrained model weights and injects trainable rank decomposition matrices into each layer of the Transformer architecture. This greatly reduces the number of trainable parameters for downstream tasks, which is why it became the default way to fine-tune large language models on a single GPU.</p>
+<h2>Why it is cheap</h2>
+<p>Compared to GPT-3 175B fine-tuned with Adam, LoRA can reduce the number of trainable parameters by 10,000 times and the GPU memory requirement by 3 times. The adapter for one task is a few megabytes, so many task adapters can share one copy of the base model on disk.</p>
+<p>Training is faster as well, because gradients are only computed for the small injected matrices. The frozen weights never change, so there is no risk of damaging what the base model already knows.</p>
+<h2>Limits</h2>
+<p>LoRA adds no inference latency once the matrices are merged into the base weights. Batching inputs for different tasks in one forward pass is not straightforward after merging, because each task needs its own merged copy of the weights.</p>
+</article>
+<footer>We use cookies to improve your experience. Subscribe to our newsletter for weekly updates.</footer>
+</body></html>
