@@ -1,9 +1,11 @@
-"""CrewAI BaseLLM that delegates to ChatClaudeCode (Claude CLI subscription).
+"""CrewAI LLM that delegates to whatever LangChain chat model the app is configured with.
 
-CrewAI 1.x's `Agent.llm` accepts `str | BaseLLM | None`. Strings flow through
-LiteLLM and need a paid Anthropic API key. This subclass lets us reuse the
-free Claude CLI subscription (same code path the LangGraph engine uses)
-without any LangChain↔CrewAI cross-pollination beyond message formatting.
+CrewAI's `Agent.llm` takes a string (routed through LiteLLM, which needs its
+own provider key) or a `BaseLLM`. This bridge wraps the model `app.config`
+returns, so the CrewAI engine runs on the same backend as the LangGraph
+engine: the Claude CLI locally, the OpenAI-compatible endpoint in the cloud.
+Token accounting and the request budget come along, because they are
+callbacks on the wrapped model.
 """
 from __future__ import annotations
 
@@ -13,35 +15,39 @@ from crewai.llms.base_llm import BaseLLM
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 
-class ClaudeCodeCrewLLM(BaseLLM):
-    """Bridges CrewAI's BaseLLM contract to ChatClaudeCode."""
+def to_langchain_messages(messages: str | list[dict[str, Any]]) -> list:
+    if isinstance(messages, str):
+        return [HumanMessage(content=messages)]
+    out: list = []
+    for m in messages:
+        role = m.get("role", "user")
+        content = m.get("content", "")
+        if role == "system":
+            out.append(SystemMessage(content=content))
+        elif role == "assistant":
+            out.append(AIMessage(content=content))
+        else:
+            out.append(HumanMessage(content=content))
+    return out
 
-    llm_type: str = "claude_code"
-    model: str = "sonnet"
+
+class LangChainCrewLLM(BaseLLM):
+    """Bridges CrewAI's BaseLLM contract to a LangChain chat model."""
+
+    llm_type: str = "langchain_bridge"
+    model: str = "worker"
     _inner: Any = None
+    _truncated: bool = False
 
-    def __init__(self, model: str = "sonnet", **kwargs: Any) -> None:
+    def __init__(self, inner: Any, model: str = "worker", **kwargs: Any) -> None:
         super().__init__(model=model, **kwargs)
-        # Lazy import so importing this module doesn't trigger Claude CLI checks.
-        from app.config import get_claude_llm
+        self._inner = inner
+        self._truncated = False
 
-        self._inner = get_claude_llm(model=model)
-
-    @staticmethod
-    def _to_lc_messages(messages: str | list[dict[str, Any]]) -> list:
-        if isinstance(messages, str):
-            return [HumanMessage(content=messages)]
-        out: list = []
-        for m in messages:
-            role = m.get("role", "user")
-            content = m.get("content", "")
-            if role == "system":
-                out.append(SystemMessage(content=content))
-            elif role == "assistant":
-                out.append(AIMessage(content=content))
-            else:
-                out.append(HumanMessage(content=content))
-        return out
+    @property
+    def truncated(self) -> bool:
+        """True when the last reply stopped at the output-token cap."""
+        return self._truncated
 
     def call(
         self,
@@ -53,9 +59,12 @@ class ClaudeCodeCrewLLM(BaseLLM):
         from_agent: Any = None,
         response_model: Any = None,
     ) -> str:
-        lc_messages = self._to_lc_messages(messages)
-        response = self._inner.invoke(lc_messages)
-        return response.content if hasattr(response, "content") else str(response)
+        from app.agents.writer import hit_length_cap
+
+        response = self._inner.invoke(to_langchain_messages(messages))
+        self._truncated = hit_length_cap(response)
+        content = response.content if hasattr(response, "content") else response
+        return content if isinstance(content, str) else str(content)
 
     def supports_function_calling(self) -> bool:
         return False

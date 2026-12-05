@@ -346,13 +346,12 @@ class Guards:
             return req
         if len(req.topic) > self.settings.max_topic_chars:
             raise ValueError(f"topic is longer than {self.settings.max_topic_chars} characters")
-        # Brief depth, LangGraph engine (the CrewAI engine only runs on the
-        # local Claude CLI), Sonnet-tier planner flag off, critic always on
-        # because its score is the live quality signal.
+        # Brief depth, planner upgrade flag off, critic always on because its
+        # score is the live quality signal. The engine is the visitor's
+        # choice: both run on the configured backend under the same budget.
         return req.model_copy(
             update={
                 "depth": "brief",
-                "engine": "langgraph",
                 "use_opus_planner": False,
                 "enable_critic": True,
             }

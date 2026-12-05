@@ -1,83 +1,74 @@
-"""CrewAI engine — alternate orchestration of the same 3 roles.
+"""CrewAI engine: the same pipeline, with the planner and the writer run as CrewAI agents.
 
-Mirrors the LangGraph engine's behaviour:
-    Planner → (multi-source per-question router + fan-out) → Writer
-returning the same `ResearchReport` schema so the HTTP route doesn't care
-which engine produced the result.
+    planner crew -> research per question (shared code) -> writer crew -> critic loop (shared code)
 
-Why not put the multi-source search inside a CrewAI Tool?
-    Because the routing/fan-out lives in `app/agents/researcher.py` and is
-    shared with the LangGraph engine. Pulling it through CrewAI Tools would
-    duplicate logic and we'd lose the topic-aware routing tests we already
-    have. The pragmatic shape: CrewAI orchestrates Planner and Writer as
-    proper Agents/Tasks; the research fan-out reuses the same async code
-    path the LangGraph engine uses.
+`crew_updates` yields the same `(node, delta)` updates as the LangGraph
+engine, so `app.events` turns both into one event stream and the HTTP route
+does not know which engine ran.
+
+What CrewAI owns here: the Agent and Task definitions (role, goal, backstory,
+expected output) and their execution. What is shared with the LangGraph
+engine: the planner's schema prompt and parser, routing, search, page
+reading, the writer's reply format and parser, and the critic. Sharing them
+keeps the two engines comparable: same inputs, same checks, different
+orchestrator.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
+from collections.abc import AsyncIterator
 
-# Disable CrewAI's outbound telemetry before import — noisy on networks
-# that block telemetry.crewai.com (and irrelevant to us).
+# Disable CrewAI's outbound telemetry before import: noisy on networks
+# that block telemetry.crewai.com, and not needed here.
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
 
-from crewai import Agent, Crew, Process, Task
+from crewai import Agent, Crew, Process, Task  # noqa: E402
 
-from app.agents.researcher import arun_researcher
-from app.crew.llm import ClaudeCodeCrewLLM
-from app.graph.pipeline import state_to_report
-from app.models.schemas import PipelineState, ResearchReport
-from app.observability import observe, trace_llm, update_current, update_current_trace
+from app.agents.critic import apply_update, critique_and_repair  # noqa: E402
+from app.agents.planner import PLAN_SYSTEM, Plan, plan_from_reply, plan_to_state, question_cap  # noqa: E402
+from app.agents.researcher import merge_question_results, plan_items, research_question_safely  # noqa: E402
+from app.agents.writer import NO_NOTES_REPORT, WriterResult, result_from_reply, writer_instructions  # noqa: E402
+from app.crew.llm import LangChainCrewLLM  # noqa: E402
+from app.models.schemas import PipelineState, ResearchReport  # noqa: E402
+from app.observability import observe, trace_llm, update_current, update_current_trace  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
+PLAN_ATTEMPTS = 2
 
-def _build_planner_crew(use_opus: bool) -> Crew:
-    llm = ClaudeCodeCrewLLM(model="opus" if use_opus else "sonnet")
+
+def build_planner_crew(llm: LangChainCrewLLM, topic: str, depth: str) -> Crew:
     planner = Agent(
         role="Research Planner",
-        goal="Break a topic into 3-5 specific, answerable research questions",
+        goal="Break a topic into specific, answerable research questions with a search query per source",
         backstory=(
-            "You are a thorough research planner. You produce tight, "
-            "answerable questions that cover different facets of the topic, "
-            "not broad themes."
+            "You are a thorough research planner. You produce tight, answerable questions that cover "
+            "different facets of the topic, not broad themes."
         ),
         llm=llm,
         allow_delegation=False,
         verbose=False,
     )
+    # The description is complete text, not a template: kickoff() gets no
+    # inputs, so CrewAI does not try to interpolate the JSON braces.
     plan_task = Task(
-        description=(
-            "Topic: {topic}\nDepth: {depth}\n\n"
-            "Produce a numbered list of 3-5 specific research questions "
-            "that, if answered, would let someone write a focused report "
-            "on the topic. Output ONLY the numbered list, no preamble or "
-            "trailing commentary."
-        ),
-        expected_output="A numbered list of 3-5 specific research questions.",
+        description=PLAN_SYSTEM.format(n=question_cap(depth)) + f"\n\nTopic: {topic}",
+        expected_output="A JSON array of research questions with the keys listed above, and nothing else.",
         agent=planner,
     )
-    return Crew(
-        agents=[planner],
-        tasks=[plan_task],
-        process=Process.sequential,
-        verbose=False,
-    )
+    return Crew(agents=[planner], tasks=[plan_task], process=Process.sequential, verbose=False)
 
 
-def _build_writer_crew(use_opus: bool) -> Crew:
-    # Writer always uses Sonnet — Opus toggle is planner-only by design.
-    llm = ClaudeCodeCrewLLM(model="sonnet")
+def build_writer_crew(llm: LangChainCrewLLM, topic: str, depth: str, notes_text: str) -> Crew:
     writer = Agent(
         role="Technical Writer",
-        goal="Synthesize cited research notes into a structured markdown report",
+        goal="Turn cited research notes into a structured report without adding facts",
         backstory=(
-            "You are a senior technical writer. You preserve inline citations "
-            "like [1], [2] from the research notes and never invent new "
-            "facts beyond what the notes support."
+            "You are a senior technical writer. You keep the [N] citations from the research notes and "
+            "never add facts the notes do not contain."
         ),
         llm=llm,
         allow_delegation=False,
@@ -85,34 +76,91 @@ def _build_writer_crew(use_opus: bool) -> Crew:
     )
     write_task = Task(
         description=(
-            "Topic: {topic}\n\n"
-            "Research Notes:\n{notes}\n\n"
-            "Write a full structured markdown report using EXACTLY this layout:\n"
-            "## Executive Summary\n(2-3 sentence overview)\n\n"
-            "## Key Findings\n- finding 1 (preserve [N] citations from notes)\n"
-            "- finding 2\n- finding 3\n- finding 4\n- finding 5\n\n"
-            "## Detailed Analysis\n(2-3 synthesised paragraphs)\n\n"
-            "## Conclusion\n(1 paragraph)\n\n"
-            "Stay grounded in the provided notes. Do not add facts the notes "
-            "do not support."
+            f"{writer_instructions(depth)}\n\nTopic: {topic}\n\nResearch Notes:\n{notes_text}\n\n"
+            "Return the JSON object now."
         ),
-        expected_output="A complete structured markdown report with citations.",
+        expected_output="One JSON object with the keys summary, key_findings, analysis and conclusion.",
         agent=writer,
     )
-    return Crew(
-        agents=[writer],
-        tasks=[write_task],
-        process=Process.sequential,
-        verbose=False,
-    )
+    return Crew(agents=[writer], tasks=[write_task], process=Process.sequential, verbose=False)
 
 
-def _parse_plan_output(raw: str) -> list[str]:
-    """CrewAI returns the planner's raw text — split into question lines."""
-    lines = [ln.strip() for ln in (raw or "").splitlines() if ln.strip()]
-    # Drop any markdown header noise like "**Research Plan:** ..." that
-    # CrewAI's verbose role-playing sometimes adds.
-    return [ln for ln in lines if not ln.startswith(("#", "**Research"))]
+def _raw(result) -> str:
+    return str(getattr(result, "raw", result) or "")
+
+
+async def _kickoff(crew: Crew) -> str:
+    # shortcut: CrewAI's kickoff is synchronous, so it runs in a worker thread and a cancelled request
+    # does not stop an LLM call already in flight. upgrade: when the crew engine serves public traffic
+    # on an HTTP backend, switch to crew.kickoff_async with an async bridge so cancellation propagates.
+    return _raw(await asyncio.to_thread(crew.kickoff))
+
+
+async def crew_plan(topic: str, depth: str, use_opus_planner: bool) -> Plan:
+    """Run the planner crew. A reply that cannot be parsed is asked for once more."""
+    from app.config import get_planner_llm, planner_model_label
+
+    label = planner_model_label(use_opus_planner)
+    cap = question_cap(depth)
+    for attempt in range(1, PLAN_ATTEMPTS + 1):
+        llm = LangChainCrewLLM(get_planner_llm(use_opus=use_opus_planner), model=label)
+        with trace_llm("crew.planner.kickoff", model=label, input={"topic": topic, "depth": depth}):
+            raw = await _kickoff(build_planner_crew(llm, topic, depth))
+            update_current(output=raw[:2000])
+        plan = plan_from_reply(raw, cap)
+        if plan is not None:
+            if attempt > 1 and plan.mode == "json":
+                plan.mode = "json_retry"
+            return plan
+        logger.warning("crew planner attempt %d produced no usable questions", attempt)
+    raise RuntimeError("the planner produced no usable questions")
+
+
+async def crew_write(topic: str, depth: str, notes: list[str]) -> WriterResult:
+    from app.config import get_llm, worker_model_label
+
+    notes_text = "\n\n".join(n for n in notes if n.strip())
+    if not notes_text.strip():
+        # Nothing was found: do not pay for a call that can only write from memory.
+        return WriterResult(NO_NOTES_REPORT, "No evidence was found for this topic.", [], ["no_research_notes"])
+
+    label = worker_model_label()
+    llm = LangChainCrewLLM(get_llm(temperature=0.5, role="long"), model=label)
+    with trace_llm("crew.writer.kickoff", model=label, input={"topic": topic, "note_count": len(notes)}):
+        raw = await _kickoff(build_writer_crew(llm, topic, depth, notes_text))
+        update_current(output=raw[:2000])
+    return result_from_reply(raw, llm.truncated)
+
+
+async def crew_updates(state: PipelineState) -> AsyncIterator[tuple[str, dict]]:
+    """The engine as a stream of (node, delta) updates, in the LangGraph engine's node names."""
+    from app.config import get_llm, worker_uses_cli
+
+    state = dict(state)
+    topic, depth = state["topic"], state.get("depth", "detailed")
+
+    plan = await crew_plan(topic, depth, bool(state.get("use_opus_planner")))
+    delta = plan_to_state(plan)
+    apply_update(state, delta)
+    yield "planner", delta
+
+    llm, cli = get_llm(temperature=0.4), worker_uses_cli()
+    results = await asyncio.gather(*(
+        research_question_safely(item, index, topic, llm, cli=cli)
+        for index, item in enumerate(plan_items(state))
+    ))
+    for result in results:
+        yield "research_question", {"question_results": [result]}
+    delta = merge_question_results(list(results))
+    apply_update(state, delta)
+    yield "researcher", delta
+
+    delta = (await crew_write(topic, depth, state.get("research_notes") or [])).to_state()
+    apply_update(state, delta)
+    yield "writer", delta
+
+    async for node, delta in critique_and_repair(state):
+        yield node, delta
 
 
 @observe(name="run_pipeline.crew", as_type="chain", capture_input=False, capture_output=False)
@@ -122,7 +170,9 @@ async def run_crew_pipeline(
     use_opus_planner: bool = False,
     enable_critic: bool = True,
 ) -> ResearchReport:
-    """Same contract as `run_pipeline` — engine-swap should be invisible."""
+    """Same contract as `run_pipeline`: swapping the engine changes nothing for the caller."""
+    from app.events import initial_state, run_to_report
+
     update_current_trace(
         name="research-pipeline",
         input={
@@ -134,67 +184,8 @@ async def run_crew_pipeline(
         metadata={"engine": "crew"},
         tags=["crewai", "research"],
     )
-
-    # Phase 1 — Planner crew (CrewAI). Run sync invoke in a thread because
-    # ChatClaudeCode shells out a subprocess and uvicorn's running loop
-    # can't host another loop.
-    planner_crew = _build_planner_crew(use_opus_planner)
-    model_label = "claude-opus-4-6" if use_opus_planner else "claude-sonnet-4-5"
-    with trace_llm(
-        "crew.planner.kickoff",
-        model=model_label,
-        input={"topic": topic, "depth": depth},
-    ):
-        plan_result = await asyncio.to_thread(
-            planner_crew.kickoff, {"topic": topic, "depth": depth}
-        )
-        update_current(output=getattr(plan_result, "raw", str(plan_result)))
-    plan = _parse_plan_output(getattr(plan_result, "raw", str(plan_result)))
-    logger.info("crew planner produced %d questions", len(plan))
-
-    # Phase 2 — Multi-source research (shared with LangGraph engine).
-    state: PipelineState = {
-        "topic": topic,
-        "depth": depth,
-        "plan": plan,
-        "research_notes": [],
-        "sources": [],
-        "routing": [],
-        "report": "",
-        "use_opus_planner": use_opus_planner,
-        "enable_critic": enable_critic,
-        "critique_iterations": 0,
-    }
-    state.update(await arun_researcher(state))
-
-    # Phase 3 — Writer crew (CrewAI).
-    notes_text = "\n\n".join(state.get("research_notes", []) or [])
-    if not notes_text.strip():
-        # Edge case: research returned nothing (rate limit, network, etc.).
-        # Skip the writer crew so we don't waste a Claude call writing
-        # "no notes were provided" boilerplate.
-        state["report"] = "_(research phase returned no notes)_"
-    else:
-        writer_crew = _build_writer_crew(use_opus_planner)
-        with trace_llm(
-            "crew.writer.kickoff",
-            model="claude-sonnet-4-5",
-            input={"topic": topic, "note_count": len(state.get("research_notes", []))},
-        ):
-            write_result = await asyncio.to_thread(
-                writer_crew.kickoff, {"topic": topic, "notes": notes_text}
-            )
-            update_current(output=getattr(write_result, "raw", str(write_result)))
-        state["report"] = getattr(write_result, "raw", str(write_result))
-
-    # Phase 4 — Critic and repair loop (shared with the LangGraph engine).
-    if enable_critic and state.get("report", "").strip():
-        from app.agents.critic import critique_and_repair
-
-        async for _node, _delta in critique_and_repair(state):
-            pass
-
-    report = state_to_report(topic, state)
+    state = initial_state(topic, depth, use_opus_planner, enable_critic)
+    report = await run_to_report(crew_updates(state), dict(state), topic)
     update_current_trace(
         output={
             "word_count": report.word_count,

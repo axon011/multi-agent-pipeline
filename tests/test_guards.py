@@ -94,7 +94,7 @@ def test_clamp_forces_cheap_settings_and_rejects_long_topics():
     out = g.clamp(req)
     assert (out.depth, out.engine, out.use_opus_planner, out.enable_critic) == (
         "brief",
-        "langgraph",
+        "crew",  # both engines run on the configured backend, so the choice is kept
         False,
         True,
     )

@@ -619,7 +619,6 @@
             if (!cfg.demo_mode) return;
             depthEl.value = 'brief';
             depthEl.disabled = true;
-            engineEl.style.display = 'none';
             opusToggleEl.style.display = 'none';
             topicEl.maxLength = cfg.max_topic_chars;
             const hours = Math.round(cfg.rate_limit_window_s / 3600);
@@ -743,9 +742,14 @@
             switch (event) {
                 case 'start':
                     break;
-                case 'stage':
-                    setStage(data.node, 'active');
+                case 'stage': {
+                    // One step per research question and per repair round: show them on
+                    // the stage they belong to.
+                    const shown = {research_question: 'researcher', writer_repair: 'critic'};
+                    setStage(shown[data.node] || data.node, 'active');
                     break;
+                }
+
                 case 'plan':
                     planMeta.textContent = `${data.count} questions`;
                     planList.innerHTML = data.questions
@@ -761,7 +765,7 @@
                         <div class="routing-row">
                             <div class="routing-q">${escapeHtml(r.question)}</div>
                             <div class="routing-pills">
-                                ${(r.sources || []).map(s => `<span class="source-pill ${s}">${s}</span>`).join('')}
+                                ${(r.sources || []).map(s => `<span class="source-pill ${s}" title="${escapeAttr((r.reasons || {})[s] || '')}">${s}</span>`).join('')}
                             </div>
                         </div>
                     `).join('');
@@ -817,6 +821,7 @@
                         <span><strong>Sources:</strong> ${report.sources?.length ?? 0}</span>
                         <span><strong>Findings:</strong> ${report.key_findings?.length ?? 0}</span>
                         ${report.critique ? `<span><strong>Citation grounding:</strong> ${report.critique.score === null || report.critique.score === undefined ? 'not verified (critic failed)' : Math.round(report.critique.score * 100) + '%'}${report.critique.repaired ? ' (after repair)' : ''}</span>` : ''}
+                        ${(report.failed_questions || []).length ? `<span title="${escapeAttr(report.failed_questions.map(f => f.question + ': ' + f.reason).join(' | '))}"><strong>Not answered:</strong> ${report.failed_questions.length} question(s), no evidence found</span>` : ''}
                     </div>
                     <div class="report-content">${DOMPurify.sanitize(marked.parse(report.full_report || ''))}</div>
                 </div>
