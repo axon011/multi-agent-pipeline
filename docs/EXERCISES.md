@@ -1,8 +1,11 @@
 # Hands-on exercises
 
-Three tasks to do yourself after reading `docs/LEARNING.md`. Each one touches a
-different layer: monitoring, alerting, infrastructure. None of them is done in
-the repo, on purpose.
+Tasks to do yourself after reading `docs/LEARNING.md`. Exercises 1 to 3 go
+with Part 1 (monitoring, alerting, infrastructure). Exercises 4 to 12 go with
+Part 2, one per pipeline module. None of them is done in the repo, on purpose.
+
+For the Part 2 exercises, write the test first and watch it fail. Run one test
+file with `pytest tests/test_router.py -q`. No exercise needs an API key.
 
 ---
 
@@ -93,3 +96,160 @@ because doing it yourself is how you will be able to answer questions about it.
    trigger it.
 3. `python scripts/measure.py --base-url <service_url> --runs 5 --label cloud`
    writes `measurements/cloud-*.md`. Those numbers go in the README.
+
+---
+
+## Exercise 4. Module 0: prove the isolation still holds
+
+`claude_isolation_options()` lists what the CLI may not load. A future SDK
+version could rename an option and silently let your settings back in.
+
+**Goal.** `scripts/cli_isolation_probe.py` prints what one call loads. Make
+it exit non-zero when the isolated run lists any tool, MCP server or hook
+event, so it can serve as a check before a local measurement.
+
+**Hints.**
+- `tests/test_config.py` shows which options are set. It cannot check what the
+  real CLI does with them. The probe can.
+- The counts are already in the dict that `probe()` returns.
+
+**How to check it worked.** Remove `"setting_sources": []` from
+`claude_isolation_options()` for a moment. The script must fail. Put it back.
+
+---
+
+## Exercise 5. Module 1: add a `comparison` hint to the plan
+
+Questions with intent `comparison` ("X vs Y") name two things, but the plan has
+one `entities` list and the coverage check treats them as one group.
+
+**Goal.** The planner returns `compare: ["X", "Y"]` for comparison questions,
+and `normalise_item` drops the field for every other intent.
+
+**Hints.** `PlannedQuestion` in `app/models/schemas.py`, `PLAN_SYSTEM` and
+`normalise_item` in `app/agents/planner.py`. Keep validation loose: a missing
+or malformed `compare` must not reject the plan.
+
+**How to check it worked.** Two tests in `tests/test_planner.py`: a reply with
+`compare` on a comparison question keeps it, and a reply with `compare: "X"`
+(a string) on a `paper` question still parses and has no `compare`.
+
+---
+
+## Exercise 6. Module 2: add a source to the router
+
+**Goal.** Add `stackoverflow` as a routable source for intent `how-to` with
+keywords such as `error`, `exception`, `traceback`. Do not write the search
+client yet.
+
+**Hints.** `INTENT_TABLE` and `KEYWORDS` in `app/tools/router.py`. Look at how
+`route()` caps the result at 3 and always keeps web search.
+
+**How to check it worked.** A test: "Why does asyncio raise RuntimeError: event
+loop is closed?" with intent `how-to` routes to `stackoverflow`, and "What is
+LoRA?" with intent `definition` does not. Then run the whole router test file.
+If an existing test fails, your keywords are too broad.
+
+---
+
+## Exercise 7. Module 3: tune the coverage check
+
+`MIN_ENTITY_PASSAGES = 2` decides when the researcher widens to another source.
+
+**Goal.** Find out how often widening happens and whether it helps.
+
+**Hints.**
+- Each question's routing entry has `widened_to` and `results`. The stream
+  sends it in the `question` event.
+- Run 5 topics locally with `LLM_BACKEND=claude` and count: questions widened,
+  and how many of those got at least one extra result.
+
+**How to check it worked.** You can state "widening fired on N of M questions
+and added results in K". If K is near zero, propose a change and say what you
+would measure to accept it.
+
+---
+
+## Exercise 8. Module 4: report fetch success per domain
+
+`FetchStats` in `app/evidence/fetch.py` counts ok and failed fetches per host
+with reasons, but nothing shows it.
+
+**Goal.** Add the per-host counts of the current process to `/metrics`.
+
+**Hints.** `get_fetcher().stats`, and `app/main.py` for the `/metrics` route.
+Keep at most the 20 hosts with the most requests so the payload stays small.
+
+**How to check it worked.** A test with `httpx.MockTransport`: fetch one page
+that works and one that returns 403, then assert the snapshot shows one `ok`
+for the first host and one `failed` with its reason for the second. This number
+decides whether a hosted reader is worth adding, so it has to be right.
+
+---
+
+## Exercise 9. Module 5: make the word target visible
+
+The writer gets a word target per depth, but nothing checks the result.
+
+**Goal.** Add a flag `writer_short` when the report has under 60% of the
+target words.
+
+**Hints.** `DEPTH_TARGETS` and `result_from_reply` in `app/agents/writer.py`.
+The no-notes report must not get the flag.
+
+**How to check it worked.** Tests: a 100-word report at brief depth gets the
+flag, a 400-word one does not, and the `no_research_notes` case does not.
+
+---
+
+## Exercise 10. Module 6: label 20 claims and score the cascade
+
+The thresholds in `app/agents/verify.py` are guesses.
+
+**Goal.** A file `eval/claims.jsonl` with 20 claims you labelled by hand
+(`claim`, `evidence`, `label`: supported, partial or unsupported), and a script
+that prints how often `check_in_code` agrees with you.
+
+**Hints.**
+- Take claims and evidence from real runs: the `complete` event has
+  `critique.verdicts` and each source's `evidence`.
+- Include hard cases: a right claim with a wrong number, a paraphrase, a claim
+  that mixes two sources.
+- `check_in_code` returns `None` when it is unsure. Count those apart, they go
+  to the judge.
+
+**How to check it worked.** The script prints agreement, the share left to the
+judge, and every disagreement. A "supported" from code on a claim you labelled
+unsupported is the dangerous kind. If you find one, write it as a failing test
+in `tests/test_critic.py` before changing a threshold.
+
+---
+
+## Exercise 11. Module 7: add a node
+
+**Goal.** A node `outline` between `researcher` and `writer` that writes a
+list of section headings into the state, without an LLM call (for example one
+heading per answered question).
+
+**Hints.** `build_graph` in `app/graph/pipeline.py`, a new key in
+`PipelineState`, and a label in `STAGE_LABELS` in `app/events.py`.
+
+**How to check it worked.** `tests/test_engines.py` must fail first: the
+contract test compares both engines, and the CrewAI engine does not emit your
+node yet. Add the same step to `crew_updates` and watch it pass. That failure
+is what the test is for.
+
+---
+
+## Exercise 12. Module 8: add a field to an event
+
+**Goal.** The `sources` event also reports how many distinct domains the
+sources come from.
+
+**Hints.** `events_for_update` in `app/events.py`, and `domain_of` in
+`app/agents/verify.py`. Then show the number in the Sources panel of
+`app/static/index.html`.
+
+**How to check it worked.** One change in `app/events.py` shows up for both
+engines, with no edit in `app/graph/` or `app/crew/`. Add an assertion to
+`test_both_engines_emit_the_same_event_sequence_and_report`.

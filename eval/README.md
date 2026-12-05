@@ -42,7 +42,7 @@ Outputs land in `eval_output/<timestamp>/`:
 | `word_count` | free | Report length. The portfolio claim is 2,000+ words on detailed depth. |
 | `elapsed_seconds` | free | Wall-clock per topic. Useful when comparing engines or LLM backends. |
 
-`repaired` indicates the Critic triggered a one-shot Writer repair pass.
+`repaired` means the critic sent flagged sentences to repair at least once (at most 2 rounds).
 
 ## Topic set
 

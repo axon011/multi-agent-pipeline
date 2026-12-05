@@ -36,8 +36,8 @@ look frozen. SSE is one-way, plain HTTP and needs no WebSocket support, so
 Cloud Run serves it as is.
 
 **Key code.**
-- `app/routes/research.py:176` `research_stream`, and the inner `event_generator` that turns LangGraph `astream` updates into SSE lines.
-- `app/routes/research.py:163` `_sse()` formats one event: `event: <name>\ndata: <json>\n\n`.
+- `app/routes/research.py` `research_stream` and `run_events`. Since the redesign the events themselves are built in `app/events.py` (Part 2, module 8).
+- `app/routes/research.py` `_sse()` formats one event: `event: <name>\ndata: <json>\n\n`.
 - `app/static/index.html`, function `runResearch` reads the stream with `fetch` + `getReader()` (EventSource can't POST).
 
 **Run it.**
@@ -107,7 +107,8 @@ Commits `25106bf` and `60b8854`.
 **What.** Before a run starts, `Guards.admit()` checks four things in order:
 in-flight runs (max 2), the per-IP sliding window (5 per hour), the daily
 request cap (100) and the daily spend cap ($1). `Guards.clamp()` forces brief
-depth, the LangGraph engine and the critic on. All of it is off unless
+depth and the critic on. The engine stays the visitor's choice since the
+redesign, because both engines run on the configured backend. All of it is off unless
 `DEMO_MODE=true`.
 
 **Why.** A public URL that calls a paid LLM is an open wallet. Each guard stops
@@ -216,8 +217,8 @@ without curl (the old compose file did this).
 1. *Why `exec` in the shell form?* Without it the shell is PID 1 and may not
    pass SIGTERM to uvicorn, so Cloud Run waits and then kills it hard.
 2. *How would you make the image smaller?* Multi-stage build with wheels built
-   in the first stage, and dropping CrewAI and the Claude CLI bridge from the
-   cloud image because the demo only uses the LangGraph engine.
+   in the first stage. Dropping CrewAI would save more, but since the redesign
+   the demo offers both engines, so that would mean giving up the comparison.
 
 ---
 
@@ -385,3 +386,406 @@ numbers describe the deployed demo.
 2. *What dominates latency?* LLM calls: one planner, one per research question
    (parallel in the cloud), the writer, the critic, and sometimes a repair plus
    a second critique. Web search adds a few seconds.
+
+---
+
+# Part 2. The pipeline itself: modules 0 to 8
+
+Part 1 was about running the pipeline as a service. This part walks through
+the pipeline after the redesign, one module per section, in the order a request
+passes through them. Each section says what the module does, why it is built
+that way, how to read the code, and the answer you would give in an interview.
+
+The design decisions come from the module walkthrough on 2026-12-05 and from
+`docs/REDESIGN_PROPOSAL.md`. Numbers in this part are only quoted where a
+committed script produced them; the files are in `measurements/`.
+
+All tests run offline. LLMs are replaced by fakes from `tests/fakes.py`
+(`scripted_llm` returns replies in order, `routed_llm` answers by prompt text).
+HTTP is replaced by `httpx.MockTransport` with saved pages in `tests/fixtures/`.
+`tests/conftest.py` blocks real sockets, so a test that reaches the network
+fails.
+
+```
+topic
+  │
+Planner ── JSON plan: question, intent, entities, a query per source
+  │
+  ├─ per question (parallel) ─────────────────────────────────────────┐
+  │   Router → search → read pages → coverage check → cited answer    │
+  └────────────────────────────────────────────────────────────────────┘
+  │
+merge ── one source list, citations renumbered
+  │
+Writer ── summary, findings, analysis, conclusion
+  │
+Critic ⇄ Repair ── code checks, then judge; flagged sentences fixed
+  │
+report
+```
+
+---
+
+## Module 0. Running the Claude CLI without your own setup
+
+**What it does.** With `LLM_BACKEND=claude`, every LLM call starts the `claude`
+command line tool. `claude_isolation_options()` in `app/config.py` starts it
+with no user or project settings, no MCP servers, no tools, no hooks, no
+auto-memory, no saved session, and a neutral working directory.
+
+**Why.** The CLI normally loads everything in `~/.claude`. During the planner
+experiment a reply began by referring to "the factors you specified", text that came
+from the developer's personal memory notes.
+A personal memory note had reached a generated report. It also made every call
+slow and expensive, because the personal setup was sent as context each time.
+
+**How to read the code.** Start at `claude_isolation_options` (the options and
+why each is there), then `_isolated_claude_class` (a small subclass that passes
+them to the SDK), then `acall`. `acall` is the one place that decides how an
+LLM is called: `ainvoke` for HTTP backends, a worker thread for the CLI, with a
+lock because two CLI processes started at once fail.
+
+**Measured.** `measurements/cli-isolation-20261205.md`: one call's context went
+from 46,488 tokens to 973, tools from 189 to 0, MCP servers from 21 to 0.
+
+**What is left.** The CLI still adds its own short environment block (working
+directory, date, the account's email). `--bare` would remove more, but it turns
+off subscription login, so it cannot be used.
+
+**Interview answer.** "My local backend was a CLI that loads the developer's
+personal configuration. A private memory note leaked into an output, so I
+start the CLI with every settings source switched off and measured the context
+before and after. It is the same idea as not running CI with your own dotfiles."
+
+---
+
+## Module 1. Planner
+
+**What it does.** One LLM call turns the topic into 3 questions (brief) or 5
+(detailed). Each question comes with an intent, its entities, and a search
+query for each source.
+
+**Why.** The old planner returned free text, and the whole line, numbering and
+markdown included, was sent to every search API. arXiv answers long sentences
+with HTTP 400 and GitHub finds nothing for them. The planner already
+understands the question, so it can write a keyword query for the APIs and a
+sentence for web search in the same call, at no extra cost.
+
+**How to read the code.** `plan_questions` in `app/agents/planner.py` is the
+whole flow, top to bottom:
+1. Structured output, if the backend supports JSON-schema responses.
+2. The prompt with the schema written out key by key (`PLAN_SYSTEM`).
+3. `parse_plan_json` validates what matters (a question exists, length) and
+   `normalise_item` repairs what does not (a list where a string was expected,
+   an unknown intent, `ddg` for `web`).
+4. One retry.
+5. `parse_numbered_lines` as the last resort. The plan is then marked
+   `planner_fallback` and the router works without intents.
+
+**Why validation is loose.** In the benchmark, strict caps on minor fields
+rejected replies that were fine. So the code is strict about the two things
+that break later steps and trims the rest.
+
+**Interview answer.** "I ask the model for a typed plan and treat its reply as
+untrusted input. There are four levels: provider schema, schema in the prompt,
+repair plus one retry, and a plain-text parser. Each level is tested with a
+reply that makes the previous one fail."
+
+---
+
+## Module 2. Router
+
+**What it does.** For each question it picks at most 3 of the 5 sources and
+records why. No LLM call.
+
+**Why fusion.** Two signals exist. The planner's intent ("paper") maps to an
+ordered source list through `INTENT_TABLE`. The words of the question match
+keyword lists per source. Either alone was worse in the design-time test: the
+intent table picks sources that return nothing, and keywords alone miss
+questions that are phrased unusually. So the table gives a prior (1.0, 0.7, 0.5
+by rank), the keyword score is added, and a source needs a total of 1.0.
+Web search is always in.
+
+**How to read the code.** `route()` in `app/tools/router.py`. Then
+`_keyword_scores`: words are stemmed (`benchmarks` matches `benchmark`),
+compared with `difflib` at 0.88 so one typo still matches, and expanded through
+a short synonym list. A word from the question counts 1.0, a word that is only
+in the topic counts 0.3, so one topic word cannot pull a source into every
+question. `build_queries` picks the query form per source and caps its length.
+
+**When the plan has no intents** the same function runs on keywords alone.
+
+**Interview answer.** "Routing is a scoring function, not a model call. It
+combines a prior from the question's intent with keyword evidence, and every
+choice comes with a reason string the UI shows. Because it is plain code, each
+rule has a test."
+
+---
+
+## Module 3. Researcher and search
+
+**What it does.** For one question: route, search each source with its own
+query, read the pages, check coverage, and ask the LLM for an answer that cites
+the numbered results.
+
+**What changed and why.**
+- A source that returns nothing is retried once with a shorter query
+  (`search_with_retry` in `app/tools/sources.py`).
+- If fewer than 2 of the passages mention the question's entities, the next
+  best source is searched too (`next_source`). This is the coverage check.
+- With no results at all there is no LLM call. The old code asked anyway, and
+  the model answered from memory with citations to nothing. The question now
+  appears in `failed_questions`.
+- The report's source list contains only results the model was shown. Before,
+  a third of the listed sources had never been read by a model.
+
+**How to read the code.** `research_question` in `app/agents/researcher.py`,
+then `merge_question_results`, which builds one source list for the report and
+renumbers each answer's `[1] [2]` to positions in that list.
+
+**A finding about the web search.** The `ddgs` package is a metasearch. It
+queries several engines in random order, and its Wikipedia backend fails with
+the region setting used here. One retry is in place (`WEB_SEARCH_ATTEMPTS`).
+Results for the same query differ between runs, which is one reason single
+runs are noisy.
+
+**Interview answer.** "The researcher may only cite what it was shown, and the
+code enforces that by building the source list from the prompt itself. If the
+search finds nothing, the pipeline says so instead of letting the model fill
+the gap."
+
+---
+
+## Module 4. Evidence: `app/evidence/`
+
+**What it does.** Turns a search result into text you can check a claim
+against. Five small files:
+
+| File | Job |
+|---|---|
+| `fetch.py` | Get the page: SSRF guard, robots.txt, 3 s per request and 10 s per page, 2 MB cap, 2 requests per host at once, SQLite cache for a day |
+| `extract.py` | HTML to text with trafilatura, readability-lxml if that returns too little, PyMuPDF for PDFs |
+| `chunk.py` | Split by heading into passages of about 500 characters that keep URL, heading and character offsets |
+| `rank.py` | BM25 score of each passage against the question |
+| `gather.py` | Choose the access method per source and attach the top passages to each result |
+
+**Why.** The critic was comparing claims with 150 to 240 character snippets.
+Most true claims cannot be confirmed from that, which is the main reason
+grounding sat near 0.59 in the baseline. With page passages the comparison has
+something to work with.
+
+**Access method per source.** Wikipedia uses the extracts API, GitHub the
+README API, arXiv the abstract plus the PDF for the top results, everything
+else is fetched and parsed. A page that needs JavaScript or a login is skipped
+and its snippet kept. There is no headless browser in the image.
+
+**The SSRF guard.** The service fetches URLs that come from search results, so
+a result could point at `http://169.254.169.254/` or `localhost`. `fetch.py`
+resolves the host and refuses private, loopback and link-local addresses, and
+follows redirects by hand so each hop is checked.
+
+**How to read the code.** `gather_evidence` in `gather.py` first, then
+`Fetcher.fetch`. The tests in `tests/test_evidence.py` are a good map: each
+rule (robots, size cap, cache, private address) has one test.
+
+**Known limit.** Many arXiv PDFs are larger than 2 MB and are skipped; the
+abstract is used then.
+
+**Interview answer.** "Verification is only as good as the evidence, so I
+fetch and chunk the pages before checking claims. BM25 picks the passages,
+because the question and the page share vocabulary and it needs no model. The
+fetcher treats URLs as untrusted and blocks private addresses."
+
+---
+
+## Module 5. Writer
+
+**What it does.** Turns the answers into the report. The reply is a JSON
+object with `summary`, `key_findings`, `analysis` and `conclusion`.
+`compose_report` builds the Markdown from it.
+
+**Why.** Summary and findings used to be scraped out of Markdown with regexes,
+which broke whenever the model changed a heading. The writer also never saw
+the depth setting, so "detailed" and "brief" gave the same length. And a reply
+cut off at the token cap passed as a finished report.
+
+**How to read the code.** `write_report` in `app/agents/writer.py`, then
+`result_from_reply`. Watch the three flags: `writer_truncated` (the provider
+reported `finish_reason: length`; `salvage_fields` keeps the complete fields),
+`writer_unstructured` (the reply was not JSON and is used as Markdown), and
+`no_research_notes` (nothing to write from, so no LLM call).
+
+**Interview answer.** "The writer returns fields, not a document, so nothing
+downstream parses prose. I also check the finish reason of every long call,
+because a truncated answer looks valid unless you ask the API why it stopped."
+
+---
+
+## Module 6. Critic, verification and repair
+
+**What it does.** Scores how much of the report its sources back, and fixes
+what they do not.
+
+**Claims.** `extract_claims` takes every sentence in Key Findings and Detailed
+Analysis. A sentence with no citation is a claim with verdict `no_citation`
+and score 0. The old critic only looked at cited sentences, so a report with
+no citations at all scored 1.0.
+
+**The cascade** (`critique` in `app/agents/critic.py`, checks in
+`app/agents/verify.py`). Cheapest first, stop at the first clear answer:
+
+| Step | Check | Cost |
+|---|---|---|
+| 0 | The citation points at a source that exists | code |
+| 1 | The sentence's wording is in the source text (`best_quote`, token overlap) | code |
+| 2 | Every number and name in the sentence is in that quote | code |
+| 3 | Local NLI model. Not built: `nli_verdict` returns `None` | hook |
+| 4 | LLM judge, for what is still open | 1 call |
+
+The judge must return a quote. `quote_in_evidence` checks that the quote is in
+the source, and a "supported" without a real quote is downgraded. That closes
+the hole where a judge agrees with a claim because it sounds right.
+
+**Corroboration.** For key findings, `corroboration` counts the distinct
+domains whose text contains the claim's numbers and names. One domain gets the
+label "single source".
+
+**Repair.** `repair_report` sends each flagged sentence with its source text
+and gets back `rewrite` or `delete` per sentence. `apply_edits` rejects a
+rewrite that adds or drops a citation and turns it into a delete. The old
+repair rewrote the whole report, which cost about 1,700 output tokens and
+could introduce new unsupported sentences in parts that had been fine.
+
+**The loop.** `decide_repair` is the one place that says whether to go round
+again: score under 0.75, something to fix, fewer than 2 rounds done, the last
+round changed something, and enough token budget left. On the re-check,
+sentences that did not change keep their verdict.
+
+**A failed critic is not a zero.** If the judge's reply cannot be read twice,
+the result is `status: critic_failed` with `score: null`, and the monitoring
+ignores it instead of counting a 0.
+
+**Thresholds are not tuned.** 0.75, the overlap cut-offs in `verify.py`, and
+the weights (`partial` = 0.5) are first guesses. The plan is to tune them on a
+set of 50 hand-labelled claims, which does not exist yet.
+
+**Interview answer.** "I verify claims the cheapest way that gives a clear
+answer. Most are settled by string and number matching against the fetched
+text, and only the unclear ones go to a judge model, which has to quote its
+evidence. I check that quote in code. Repair works on single sentences so it
+cannot damage text that already passed."
+
+---
+
+## Module 7. The LangGraph engine
+
+**What it does.** `app/graph/pipeline.py` wires the steps into a graph:
+
+```
+planner ──Send per question──▶ research_question (N runs, parallel)
+                                        │
+                                   researcher (merge)
+                                        │
+                                     writer
+                                        │
+                                     critic ◀── writer_repair
+                                        │            ▲
+                                   needs_repair ─────┘
+                                        │
+                                       END
+```
+
+**`Send`.** `fan_out` returns one `Send("research_question", payload)` per
+planned question. LangGraph runs them in parallel, each with its own small
+payload instead of the whole state. Each run appends to `question_results`,
+which is declared as `Annotated[list[dict], operator.add]` in `PipelineState`.
+That annotation is a reducer: it tells LangGraph to add the lists together
+when several runs write the same key at once. Without it the parallel writes
+would conflict.
+
+**Why one node per question.** Before, one researcher node did everything in
+an `asyncio.gather`. It worked, but a trace showed one long step, and the UI
+could not show progress per question.
+
+**The loop.** `writer_repair` has an edge back to `critic`. The conditional
+edge after `critic` reads `repair_decision`, which `decide_repair` wrote. The
+graph cannot loop forever because that function counts rounds.
+
+**Cancellation.** Nodes are `async` and call the model with `ainvoke` on HTTP
+backends. When the browser disconnects, the request task is cancelled and the
+HTTP call with it. The Claude CLI is a subprocess run in a thread and cannot
+be cancelled that way, so `to_thread` is used only there.
+
+**How to read the code.** `build_graph` (20 lines) shows the whole shape.
+`langgraph_updates` is the engine's output: `(node, delta)` pairs.
+
+**Interview answer.** "Fan-out uses LangGraph's Send API with a reducer on the
+results key, so each question is a separate, traceable node run. The quality
+loop is a conditional edge whose decision function owns every stop condition."
+
+---
+
+## Module 8. The CrewAI engine and the shared event stream
+
+**What it does.** `app/crew/pipeline.py` runs the same pipeline with the
+planner and the writer as CrewAI Agents and Tasks. Research and the critic are
+the shared functions from modules 3 and 6.
+
+**The bridge.** CrewAI wants an `LLM`. Given a model name string it calls the
+provider through LiteLLM, which needs its own key. `LangChainCrewLLM` in
+`app/crew/llm.py` wraps whatever chat model `app.config` returns instead. The
+old bridge was hard-wired to the Claude CLI, so the crew engine could not run
+in the cloud and its traces said "claude-sonnet" whatever model ran. Labels
+now come from `worker_model_label()` and `planner_model_label()`.
+
+**One event stream.** Both engines are async generators of `(node, delta)`:
+`langgraph_updates` and `crew_updates`. `app/events.py` turns those into the
+events the browser gets. The route (`run_events` in `app/routes/research.py`)
+picks the engine and adds `start`, the deadline and `error`. Before, the route
+held a 146-line copy of the crew pipeline, and the two copies had drifted.
+
+**The contract test.** `test_both_engines_emit_the_same_event_sequence_and_report`
+in `tests/test_engines.py` runs both engines on the same fakes and compares
+event names, the keys of each payload, and the final report. If someone adds
+an event to one engine only, this test fails.
+
+**What CrewAI adds here, honestly.** Role, goal and backstory prompts around
+the same task text, and CrewAI's own agent loop. It does not make this
+pipeline better. It is in the repo to show the same design on a second
+framework and to compare them on equal inputs.
+
+**Known limit.** `Crew.kickoff` is synchronous and runs in a thread, so a
+cancelled request does not stop a crew LLM call that is already in flight.
+
+**Interview answer.** "Both orchestrators emit the same step updates and one
+module maps updates to client events, so the API contract lives in one place
+and a test compares the two engines event by event. The CrewAI model bridge
+wraps our configured LangChain model, which keeps token accounting and the
+budget in force."
+
+---
+
+## Cross-cutting: limits that protect a public demo
+
+Three small pieces from the review's pre-deploy list:
+
+- **LLM timeout.** `LLM_TIMEOUT_S` (60) and `LLM_MAX_RETRIES` (1) on the HTTP
+  client in `app/config.py`. The library default was 10 minutes.
+- **Run deadline.** `RUN_DEADLINE_S` (300) around the whole run in
+  `app/routes/research.py`. A stuck run frees its concurrency slot.
+- **Usage fallback.** If a provider reports no token usage, `UsageCallback` in
+  `app/usage.py` estimates it from text length (4 characters per token) and
+  logs a warning. Without this, such a provider would make every run look free
+  and the spend cap would never trip.
+
+---
+
+## How the search step is measured
+
+`python -m eval.search_eval` runs the planner, router and search on 8 topics
+that were not used while designing them (4 easy, 4 hard). A judge model rates
+every result for its question from title and snippet, shuffled, without source
+names. The metrics are coverage (questions with at least one useful result),
+useful results per question, relevance, and searches per question. The result
+files in `measurements/` record the commit they ran on. One run per topic means
+a few points of difference are noise.
