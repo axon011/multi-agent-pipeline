@@ -4,140 +4,104 @@
 > **Live demo:** _not deployed yet. One-time setup in [docs/DEPLOY.md](docs/DEPLOY.md); the URL goes here after it._
 > **Monitoring:** `/monitor` on the live service, plus a Cloud Monitoring dashboard and two alert policies ([how it works](#running-it-as-a-monitored-public-service))
 
-4-agent orchestration pipeline (**Planner → Researcher → Writer →
-Critic**) wired across **two interchangeable engines** — a LangGraph
-typed-state machine with a conditional repair edge and a CrewAI
-sequential crew — selectable per request. Strict role boundaries are
-enforced via Pydantic structured outputs. The Critic audits every
-citation against its source snippet and triggers a one-shot Writer
-repair pass when grounding is too low, making the pipeline
-**self-correcting**. Produces **2,000+ word research reports with
-verifiable source citations** drawn from arXiv, Wikipedia, GitHub,
-Hacker News, and DuckDuckGo via a per-question router. Deployed as an
-async FastAPI service with Docker containerization, GitHub Actions
-CI/CD, and Langfuse observability on every agent and LLM call. Ships
-with a YAML-driven eval harness that scores runs on citation validity,
-grounding, source diversity, and routing precision.
+A research pipeline with four roles (Planner, Researcher, Writer, Critic)
+that runs on two engines you can pick per request: a LangGraph state graph
+and a CrewAI crew. You give it a topic. It plans 3 to 5 questions, picks
+sources for each one, reads the pages it found, writes a cited report, and
+then checks every sentence of that report against the text it cites. Sentences
+that fail the check are rewritten or deleted one at a time.
+
+Sources are arXiv, Wikipedia, GitHub, Hacker News and a web metasearch. The
+service is FastAPI with Server-Sent Events, packaged with Docker, tested in
+GitHub Actions, and has Terraform for Google Cloud Run. It is not deployed
+yet (see the demo line above).
 
 ![demo](docs/demo.gif)
 *(Drop a 30-second screen recording at `docs/demo.gif` after first deploy.)*
 
 ---
 
-## Why this is interesting
+## What each part does
 
-- **Self-correcting via the Critic agent.** After the Writer, a fourth
-  `critic` node extracts every `[N]`-cited sentence, looks up the cited
-  snippets in `sources`, and asks the worker LLM for a per-claim verdict
-  (`supported / partial / unsupported / no_citation`). The aggregate
-  grounding score is exposed on `ResearchReport.critique`. If the score
-  drops below `REPAIR_THRESHOLD` (0.75) **and** there is at least one
-  `unsupported` claim, a conditional LangGraph edge routes to a
-  `writer_repair` node that rewrites only the flagged claims — capped
-  at one repair pass so cost is bounded. Disable via `enable_critic:
-  false` in the request body. See `app/agents/critic.py`.
-- **Two engines, one SSE contract.** Send `"engine": "langgraph"` (default)
-  or `"engine": "crew"` and get identical `start / stage / plan / routing
-  / sources / research / critique / complete` event shapes back.
-  LangGraph runs a typed `PipelineState` through a compiled graph with
-  the conditional critic→repair edge; CrewAI runs sequential
-  `Crew.kickoff` calls wrapped in manual phase orchestration so the SSE
-  stream still emits per-stage deltas. The Researcher and Critic are
-  shared between both engines — the divergence is only in planning and
-  writing.
-- **Eval harness built on the same Critic.** `python -m eval.run` pushes
-  a curated 10-topic set (in `eval/topics.yaml`, spanning the five
-  routing categories) through the pipeline and scores each run on six
-  metrics — `citation_validity`, `citation_grounding` (reuses the
-  Critic), `source_diversity`, `routing_precision`, `word_count`,
-  `elapsed_seconds`. Outputs a per-topic JSON dump and an aggregate
-  markdown table. See `eval/README.md`.
-- **Strict role boundaries.** Each agent's output is parsed into a Pydantic
-  schema (`PipelineState`, `ResearchReport`, `Source`) before the next
-  agent runs. The Researcher cannot fabricate sources because the schema
-  enforces a structured `list[Source]` with `title` / `url` / `snippet`
-  fields; the Writer cannot leak between citations because the report is
-  validated as `ResearchReport` with `key_findings`, `summary`,
-  `full_report`, `word_count`, and a `sources` list.
-- **Per-question source routing.** A rule-based router inspects each
-  planner-generated sub-question (alongside the original topic) and picks
-  2–4 sources from arXiv / Wikipedia / GitHub / HN / DDG. "Best vector DB
-  libraries" hits GitHub; "what is GraphRAG" hits Wikipedia; "latest agent
-  frameworks 2026" hits Hacker News. The routing decision for each
-  sub-question is streamed back to the UI so you can see *why* a source
-  was chosen.
-- **Verifiable citations.** Every claim in the final report carries `[1]
-  [2] [3]` markers that map to the `sources` array — citations are not
-  free-text, they are array indices into a structured-output Pydantic
-  list, which makes them tamper-evident.
-- **Hybrid LLM stack with cost control.** Planner runs on Claude (Sonnet
-  default, togglable to **Opus** via the `use_opus_planner` UI flag);
-  Researcher and Writer run on a cheaper OpenAI-compatible model
-  (GLM-5-turbo by default via Z.ai). Set `LLM_BACKEND=claude` to route
-  the whole pipeline through the Claude CLI subscription for local
-  testing without API spend; the CrewAI engine bridges Claude CLI into
-  CrewAI agents via `app/crew/llm.py`.
-- **Async fan-out, throttled by backend.** The Researcher dispatches all
-  N sub-questions in parallel via `asyncio.gather` against rate-friendly
-  HTTP-API LLMs; an `asyncio.Semaphore(1)` serializes calls automatically
-  when the backend is the Claude CLI (which can't be spawned
-  concurrently on Windows event loops). Each CLI call is pushed to
-  `asyncio.to_thread` so uvicorn's loop isn't blocked.
-- **Live SSE pipeline view.** Stage transitions, the per-question routing
-  panel, and previewed source URLs all stream to the browser via
-  Server-Sent Events before the Writer composes the final report.
-- **Langfuse observability.** Every agent and LLM call is wrapped in
-  `@observe` / `trace_llm` spans capturing input, output, model, latency,
-  routing decisions, and source counts. The instrumentation degrades to
-  a no-op when `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` aren't set,
-  so the pipeline runs unchanged without an account. Module:
-  `app/observability.py`.
+- **Planner** (`app/agents/planner.py`). One LLM call returns a JSON list.
+  Each question carries an intent (paper, code, docs, news, ...), its key
+  entities, and one search query per source: a full sentence for web search,
+  a few keywords for the APIs. Brief depth gets 3 questions, detailed gets 5.
+  On an OpenAI-compatible backend the planner asks for the provider's
+  JSON-schema output first. If a reply does not parse, small schema drift is
+  repaired, the call is retried once, and the last resort reads numbered
+  lines.
+- **Router** (`app/tools/router.py`). Plain code, no LLM call. An intent table
+  gives each source a prior and a keyword score is added on top (stemmed,
+  typo-tolerant, with a short synonym list). Web search is always included and
+  a question gets at most 3 sources. The UI shows the reason for each pick.
+- **Researcher** (`app/agents/researcher.py`). Searches each source with its
+  own query, then answers the question from what came back. A question with no
+  search results gets no LLM call and is reported as unanswered. The source
+  list of the report holds only results the model was shown.
+- **Evidence** (`app/evidence/`). Search snippets are 150 to 240 characters,
+  too short to check a claim against. This package fetches the pages
+  (robots.txt respected, 3 s timeout, 2 MB cap, a day's cache), extracts the
+  text (trafilatura, readability-lxml as fallback, PyMuPDF for PDFs), splits
+  it by heading into passages of about 500 characters, and ranks them against
+  the question with BM25. Wikipedia, GitHub READMEs and arXiv go through their
+  APIs. A page that cannot be read keeps its snippet.
+- **Writer** (`app/agents/writer.py`). Returns summary, key findings, analysis
+  and conclusion as separate fields, with a word target per depth (about 450
+  words brief, 900 detailed). A reply cut off at the token cap is flagged
+  `writer_truncated` instead of passing as a finished report.
+- **Critic** (`app/agents/critic.py`, `app/agents/verify.py`). Every sentence
+  in the findings and the analysis counts as a claim, cited or not. Checks run
+  cheapest first: does the cited source exist, is the sentence's wording in the
+  source text, are its numbers and names there. Only what code cannot settle
+  goes to an LLM judge, and a "supported" verdict from the judge counts only
+  if the quote it gives is really in the source. A sentence with no citation
+  scores zero. Key findings backed by one domain are labelled "single source".
+- **Repair.** When the score is under 0.75, the flagged sentences (unsupported
+  and partial) go back to the LLM one by one with their source text. It may
+  rewrite or delete each. The critic then re-checks, and only the changed
+  sentences cost anything. The loop stops after 2 rounds, when a round changes
+  nothing, or when the request's token budget is nearly spent.
+- **Two engines, one event stream.** Both engines produce the same list of
+  step updates, and `app/events.py` turns them into the events the browser
+  receives. `tests/test_engines.py` runs both with fake models and compares
+  the event sequences. In LangGraph each research question is its own node
+  run (`Send`). In CrewAI the planner and the writer are Agents with Tasks,
+  and the bridge in `app/crew/llm.py` wraps whatever model the app is
+  configured with, so the crew engine also runs in the cloud.
+- **Local runs without a paid key.** `LLM_BACKEND=claude` sends every call
+  through a logged-in Claude CLI. The CLI is started without your own
+  settings, hooks, plugins, MCP servers and memory (`claude_isolation_options`
+  in `app/config.py`). Without that, a personal memory note showed up inside a
+  generated report.
+- **Tracing.** Agents and LLM calls are wrapped in Langfuse spans when
+  `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, and do nothing
+  otherwise (`app/observability.py`).
+
+What the checks can and cannot tell you: a "supported" verdict means the
+sentence's wording, numbers and names appear in the cited text, or a judge
+quoted a real passage for it. It does not mean the source is right.
 
 ## Architecture
 
 ```
-                 ┌──────────────────┐
-   POST /research│   Planner        │  Claude Sonnet/Opus  (or GLM in cloud mode)
-   /stream  ───▶ │  (3-5 questions) │  engine ∈ {langgraph, crew}
-                 └────────┬─────────┘
-                          ▼
-                 ┌──────────────────┐
-                 │   Router         │  rule-based; topic + question
-                 │  per question    │
-                 └────────┬─────────┘
-                          ▼
-        ┌─────────┬─────────┬─────────┬──────────┬─────────┐
-        │  arXiv  │   Wiki  │ GitHub  │   HN     │   DDG   │   parallel,
-        │  (paper)│ (concept)│ (code) │ (trend)  │(fallback)│   per question
-        └────┬────┴────┬────┴────┬────┴────┬─────┴────┬────┘
-             └─────────┴─────────┴─────────┴──────────┘
-                                ▼
-                 ┌──────────────────┐
-                 │   Researcher     │  GLM-5-turbo (or Claude in local mode)
-                 │ cite-and-synthe- │  asyncio.gather across questions
-                 │ size per question│  (shared across both engines)
-                 └────────┬─────────┘
-                          ▼
-                 ┌──────────────────┐
-                 │     Writer       │  GLM-5-turbo (or Claude in local mode)
-                 │ assemble report  │
-                 └────────┬─────────┘
-                          ▼
-                 ┌──────────────────┐
-                 │     Critic       │  audit each [N] claim against
-                 │ verdict per claim│  its source snippet → score
-                 └────────┬─────────┘
-                          ▼
-                 ┌── score<0.75 ──┐
-                 │                │
-                 ▼                ▼
-       ┌────────────────┐    Markdown + sources +
-       │ Writer repair  │    critique streamed via SSE
-       │ (one pass max) │           │
-       └────────┬───────┘           │
-                ▼                   ▼
-              re-critique     Langfuse traces
-                                    (agents + LLM calls)
+ POST /research/stream     engine: langgraph | crew
+          │
+      Planner            1 LLM call: questions + intent + a query per source
+          │
+          ├── question 1 ─┐
+          ├── question 2 ─┤  each: Router (code) → search 1-3 sources
+          └── question N ─┘        → read pages (app/evidence) → coverage check
+          │                        → 1 LLM call: cited answer
+      merge              one source list, citations renumbered
+          │
+      Writer             1 LLM call: summary, findings, analysis, conclusion
+          │
+      Critic  ◀────────┐ checks in code first, LLM judge for the rest
+          │            │
+     score < 0.75 ? ─ Repair   flagged sentences only, at most 2 rounds
+          │
+      report + sources + per-claim verdicts, streamed as SSE
 ```
 
 ## Quickstart (local)
@@ -147,18 +111,18 @@ git clone https://github.com/axon011/multi-agent-pipeline
 cd multi-agent-pipeline
 pip install -r requirements.txt
 
-# .env — pick ONE of the two configurations below
+# .env: pick ONE of the two configurations below
 
-# (A) GLM-5-turbo via Z.ai — cheapest, requires top-up at z.ai
+# (A) GLM-5-turbo via Z.ai: cheapest, requires top-up at z.ai
 LLM_API_KEY=...
 LLM_BASE_URL=https://api.z.ai/api/coding/paas/v4
 LLM_MODEL=glm-5-turbo
 LLM_BACKEND=glm                                # default
 
-# (B) Claude via subscription (local only — needs `claude` CLI logged in)
+# (B) Claude via subscription (local only, needs the `claude` CLI logged in)
 LLM_BACKEND=claude
 
-# Optional — Langfuse observability (no-op if unset)
+# Optional: Langfuse tracing (does nothing if unset)
 LANGFUSE_PUBLIC_KEY=pk-lf-...
 LANGFUSE_SECRET_KEY=sk-lf-...
 LANGFUSE_HOST=https://cloud.langfuse.com
@@ -189,43 +153,68 @@ curl -N -X POST http://localhost:8000/research/stream \
 ```
 
 `engine` accepts `"langgraph"` (default) or `"crew"`. Both produce the
-same event sequence: `start`, `stage`, `plan`, `routing`, `sources`,
-`research`, `critique`, `complete` (or `error`). The `critique` event
-carries `{score, supported, unsupported, total_claims, repaired}`. Set
-`enable_critic: false` to skip the audit + repair entirely. Each
-event's payload is a JSON object — see `app/routes/research.py` for the
-schema.
+same events: `start`, then a `stage` event for each finished step with that
+step's data (`plan`, `question` and `research_failed` per research question,
+`sources`, `routing`, `research`, `critique`, `flags`), then `complete` or
+`error`, then `metrics`. The `critique` event carries the score and the
+counts per verdict (`supported`, `partial`, `unsupported`, `no_citation`),
+how many claims code settled without the judge, and the repair rounds. A
+score of `null` with `status: "critic_failed"` means the check itself failed,
+which is not the same as a low score. Set `enable_critic: false` to skip the
+check and the repair. `app/events.py` defines every event.
+
+A run that takes longer than `RUN_DEADLINE_S` (default 300) ends with an
+`error` event.
 
 ### `POST /research/`  (synchronous)
 
 Returns the final `ResearchReport` (topic, summary, key_findings,
-full_report, sources, word_count, critique) once the pipeline
+full_report, sources with the evidence text each claim was checked against,
+word_count, critique, flags, failed_questions) once the pipeline
 completes. Honors the same `engine` and `enable_critic` fields. The
 `critique` field is `null` when `enable_critic=false`.
 
 ## Eval
 
+Two scripts, both run against real search and a real model.
+
 ```bash
-# Defaults: langgraph engine, brief depth, critic on
-python -m eval.run
+# The search step alone: planner, router and search on 8 held-out topics,
+# every result rated by a blind judge. Writes to measurements/.
+python -m eval.search_eval
 
-# Smoke run
+# The whole pipeline on 10 topics, scored per report. Writes to eval_output/.
 python -m eval.run --limit 3
-
-# CrewAI engine
 python -m eval.run --engine crew
 ```
 
-Outputs land in `eval_output/<timestamp>/`:
+### Search step, measured
 
-- `summary.md` — markdown table + aggregate metrics
-- `summary.json` — machine-readable metrics
-- `<topic-slug>.json` — full report + per-topic metrics
+One run on 2026-12-05 on commit `acd96fe`, planner and judge on Claude Sonnet
+through the isolated CLI. 8 topics that were not used while designing the
+planner and router, 5 questions each. The judge sees title and snippet of each
+result, shuffled, without source names, and rates it 2 (useful evidence), 1
+(on topic) or 0. Raw data: [`measurements/search-eval-20261205T220656Z.md`](measurements/search-eval-20261205T220656Z.md).
 
-Six metrics per topic: `citation_validity` (free), `citation_grounding`
-(reuses the Critic), `source_diversity`, `routing_precision`,
-`word_count`, `elapsed_seconds`. See `eval/README.md` for details and
-cost notes.
+| Topics | Questions | Coverage | Useful results per question | Relevance | Searches per question |
+|---|---|---|---|---|---|
+| 4 easy | 20 | 90% | 3.1 | 0.61 | 1.85 |
+| 4 hard | 20 | 80% | 2.55 | 0.53 | 2.0 |
+| all 8 | 40 | 85% | 2.83 | 0.57 | 1.93 |
+
+Coverage is the share of questions with at least one result rated 2. All 8
+plans parsed as JSON on the first attempt. 9% of the source searches came back
+empty. Web search supplied 99 of the 113 useful results and arXiv 11, so the
+other sources add little on these topics. This is one run per topic with a
+judge from the same model family as the planner, so read a difference of a few
+points as noise. The test covers search results only, not page reading or the
+written report.
+
+`eval.run` scores each report on `citation_validity`, `citation_grounding`
+(the critic's score), `source_diversity`, `routing_precision`, `word_count`
+and `elapsed_seconds`. See `eval/README.md`. Its `routing_precision` still
+routes the topic, not the planned questions, so treat it as a check of the
+keyword fallback only.
 
 ## Running it as a monitored public service
 
@@ -261,7 +250,7 @@ metrics. Everything around it is code in this repo.
 | Latency p50/p95 | wall time of each run | `/monitor`, dashboard | |
 | Tokens and cost per run | LangChain callback on every LLM call (`app/usage.py`), priced per 1M tokens | `/monitor`, dashboard, end of each demo run | daily spend cap stops new runs |
 | Error rate | runs ending in `error` / all runs | `/monitor`, dashboard | above 20% over an hour |
-| Quality | the Critic's citation-grounding score (share of cited claims their source snippet supports) | `/monitor`, dashboard, Langfuse score | median below 0.5 over an hour |
+| Quality | the Critic's citation-grounding score (share of the report's claims that the cited source text supports) | `/monitor`, dashboard, Langfuse score | median below 0.5 over an hour |
 | Abuse | runs rejected by the guards (HTTP 429) | `/monitor`, dashboard | |
 
 Each run writes one JSON line such as
@@ -280,7 +269,7 @@ configurable in `infra/terraform/variables.tf`:
 - the daily counters live in a GCS object, so scale-to-zero restarts don't reset them
 - at most 2 runs at once, 1 Cloud Run instance
 - 1,200 output tokens per LLM call, 60,000 tokens per request
-- brief depth, LangGraph engine and critic forced on; topics up to 200 characters
+- brief depth and critic forced on, either engine, topics up to 200 characters
 - a cheap default model (Gemini Flash-Lite through its OpenAI-compatible API)
 
 ### Measured numbers
@@ -292,18 +281,34 @@ per-run rows are in [`measurements/`](measurements/).
 | Setup | Runs | Latency p50 / p95 | Tokens per run | Cost per run | Critic score (mean) |
 |---|---|---|---|---|---|
 | **Cloud Run demo** (Gemini Flash-Lite) | _pending first deploy_ | | | | |
-| Local, Claude CLI backend (Sonnet), 2026-12-01 | 5 of 5 ok | 240 s / 269 s | 259k (97% input) | $0.63 API-equivalent | 0.59 (range 0.55 to 0.63) |
+| Local, isolated Claude CLI (Sonnet), LangGraph, 2026-12-05 | 5 of 5 ok | 44 s / 67 s | 33k | $0.17 API-equivalent | 0.84 (range 0.75 to 0.97) |
+| Local, isolated Claude CLI (Sonnet), CrewAI, 2026-12-05 | 2 of 2 ok | 45 s / 63 s | 33k | $0.17 API-equivalent | 0.84 (0.82 and 0.86) |
+| Before the redesign: local Claude CLI (Sonnet), 2026-12-01 | 5 of 5 ok | 240 s / 269 s | 259k (97% input) | $0.63 API-equivalent | 0.59 (range 0.55 to 0.63) |
 
-How to read the local row: it is a baseline, not the demo. Every Claude CLI
-call carries the CLI's own large system prompt, which is why 97% of the tokens
-are input. On this backend the Researcher also runs its questions one at a
-time, so latency is far above what the parallel cloud setup should show.
-Output was 4.8k to 9.7k tokens per run over 8 to 10 LLM calls, and 3 of the 5
-reports went through the repair pass. The cloud row gets filled by running
+How to read these rows. They are local baselines on a developer machine, not
+the demo. Brief depth, the first topics of `eval/topics.yaml`, sequential.
+
+The drop from 240 s to 44 s and from 259k to 33k tokens has two causes that
+this table cannot separate: the CLI no longer loads the developer's personal
+setup into every call (see `measurements/cli-isolation-20261205.md`), and
+brief depth now plans 3 questions instead of up to 5. A LangGraph run made 6
+to 8 LLM calls: 1 planner, 3 researcher, 1 writer, 1 judge, and 2 more when a
+repair ran (1 of the 5 runs). Reports were 416 to 543 words against a target
+of about 450.
+
+The two critic scores are not the same measurement. The old critic checked
+only cited sentences against 150 to 240 character snippets. The new one counts
+every sentence in the findings and the analysis and checks it against page
+passages. So 0.84 against 0.59 says the new reports pass the new check more
+often than the old reports passed the old one. It does not say reports are
+that much more accurate. No hand-labelled claim set exists yet to settle that.
+
+On the CLI backend the researcher still runs its questions one at a time,
+because two CLI processes cannot start at once. An HTTP backend runs them in
+parallel. The cloud row gets filled by running
 `python scripts/measure.py --base-url <service URL> --runs 5 --label cloud`
-after the first deploy. The quality alert threshold (0.5) sits below the
-measured 0.55 to 0.63 range on purpose, so it flags a real drop instead of
-firing on normal runs.
+after the first deploy. The quality alert threshold (0.5) was set against the
+old critic's 0.55 to 0.63 range and should be revisited once cloud runs exist.
 
 ### Deploy
 
@@ -316,38 +321,41 @@ How each piece works, with interview questions: [docs/LEARNING.md](docs/LEARNING
 Hands-on tasks: [docs/EXERCISES.md](docs/EXERCISES.md).
 
 > **Note:** `LLM_BACKEND=claude` only works locally, because the Claude CLI
-> isn't logged in on a remote host. The CrewAI engine always uses the Claude
-> CLI bridge (`app/crew/llm.py`), so it is local-only too; the cloud demo runs
-> the LangGraph engine. `fly.toml` is kept as an alternative host but is not
-> maintained alongside the Cloud Run setup.
+> isn't logged in on a remote host. In the cloud every step, the planner
+> included, runs on the one OpenAI-compatible model that is configured. Both
+> engines use it. The CrewAI engine has not been run on Cloud Run yet, so its
+> memory use there is unmeasured. `fly.toml` is kept as an alternative host
+> but is not maintained alongside the Cloud Run setup.
 
 ## Tech
 
-Python 3.11 · FastAPI · LangGraph (conditional edges + typed state) ·
-CrewAI · LangChain · langchain-claude-code · ChatOpenAI (any
+Python 3.11 · FastAPI · LangGraph (`Send` fan-out, conditional edges, typed
+state) · CrewAI · LangChain · langchain-claude-code · ChatOpenAI (any
 OpenAI-compatible provider) · Pydantic v2 · Langfuse · httpx · ddgs ·
-PyYAML · arXiv API · Wikipedia API · GitHub Search API · HN/Algolia
-API.
+trafilatura · readability-lxml · PyMuPDF · arXiv API · Wikipedia API ·
+GitHub Search API · HN/Algolia API.
 
 ## Files worth reading
 
-- `app/graph/pipeline.py` — LangGraph wiring with conditional critic→repair edge
-- `app/crew/pipeline.py` — CrewAI sequential crews + appended critic phase
-- `app/crew/llm.py` — Claude CLI bridge into CrewAI
-- `app/agents/{planner,researcher,writer,critic}.py` — the four nodes
-- `app/agents/critic.py` — claim extraction, verdict parsing, repair loop
-- `app/tools/router.py` — keyword-based source selection
-- `app/tools/sources.py` — five free-API clients
-- `app/observability.py` — Langfuse spans (no-op fallback)
-- `app/routes/research.py` — sync + SSE endpoints (both engines)
-- `app/static/index.html` — the live demo UI
-- `eval/run.py` — eval harness CLI
-- `eval/metrics.py` — six per-topic metrics (free + LLM-judge via Critic)
-- `eval/topics.yaml` — curated 10-topic set across routing categories
-- `app/usage.py` — per-request token and cost accounting, token budget
-- `app/guards.py` — rate limit, daily caps, concurrency, request clamping
-- `app/monitoring.py` — run records, structured log line, `/metrics` window
-- `app/static/monitor.html` — the live monitoring page
-- `infra/terraform/` — Cloud Run, secrets, keyless CI auth, metrics, dashboard, alerts
-- `.github/workflows/ci.yml` — test, validate, build, deploy
-- `scripts/measure.py` — end-to-end latency/cost/quality measurement
+- `app/agents/planner.py`: the JSON plan, drift repair, retry, fallback
+- `app/tools/router.py`: intent table plus keyword score, per-source queries
+- `app/tools/sources.py`: the four API clients, with a retry on a shorter query
+- `app/agents/researcher.py`: one question from routing to a cited answer
+- `app/evidence/`: fetch, extract, chunk, rank
+- `app/agents/writer.py`: structured reply, word targets, truncation flag
+- `app/agents/verify.py`: the checks that need no LLM
+- `app/agents/critic.py`: claim extraction, the judge, sentence repair, the loop
+- `app/graph/pipeline.py`: the LangGraph engine (`Send` per question, critic loop)
+- `app/crew/pipeline.py`, `app/crew/llm.py`: the CrewAI engine and its model bridge
+- `app/events.py`: the one event stream both engines feed
+- `app/routes/research.py`: sync and SSE endpoints, guards, deadline, run record
+- `app/config.py`: backends, the isolated Claude CLI, timeouts
+- `app/usage.py`: token and cost accounting per request, token budget
+- `app/guards.py`: rate limit, daily caps, concurrency, request clamping
+- `app/monitoring.py`: run records, structured log line, `/metrics` window
+- `app/static/index.html`, `app/static/monitor.html`: demo UI and monitoring page
+- `eval/search_eval.py`: held-out test of the search step with a blind judge
+- `eval/run.py`, `eval/metrics.py`, `eval/topics.yaml`: end-to-end eval on 10 topics
+- `infra/terraform/`: Cloud Run, secrets, keyless CI auth, metrics, dashboard, alerts
+- `.github/workflows/ci.yml`: lint, test, validate, build, deploy
+- `scripts/measure.py`: end-to-end latency, cost and quality measurement
