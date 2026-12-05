@@ -89,3 +89,42 @@ async def test_wikipedia_results_are_parsed_and_tagged(http):
     (result,) = (await sources.search_queries({"wikipedia": "LoRA"}))["wikipedia"].results
     assert result.snippet == "LoRA is a technique" and result.source == "wikipedia"
     assert result.url.startswith("https://en.wikipedia.org/wiki/Fine-tuning")
+
+
+def test_web_search_tries_once_more_after_a_failed_call(monkeypatch):
+    import ddgs
+
+    from app.tools import search
+
+    attempts = []
+
+    class FakeDDGS:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def text(self, query, **kwargs):
+            attempts.append(query)
+            if len(attempts) == 1:
+                raise RuntimeError("engine blocked")
+            return [
+                {"title": "LoRA", "href": "https://example.org/lora-explained-in-depth", "body": "LoRA is..."},
+                {"title": "shop", "href": "https://www.amazon.com/lora", "body": "buy"},
+            ]
+
+    monkeypatch.setattr(ddgs, "DDGS", FakeDDGS)
+    results = search.web_search("what is LoRA", max_results=3)
+    assert len(attempts) == 2
+    assert [r.url for r in results] == ["https://example.org/lora-explained-in-depth"]  # shop link dropped
+
+    attempts.clear()
+
+    class AlwaysDown(FakeDDGS):
+        def text(self, query, **kwargs):
+            attempts.append(query)
+            raise RuntimeError("engine blocked")
+
+    monkeypatch.setattr(ddgs, "DDGS", AlwaysDown)
+    assert search.web_search("what is LoRA") == [] and len(attempts) == search.WEB_SEARCH_ATTEMPTS
