@@ -1,5 +1,6 @@
 """Token/cost accounting and the per-request token budget."""
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
@@ -81,3 +82,22 @@ def test_usage_reaches_gathered_tasks_and_worker_threads():
 
     run = asyncio.run(main())
     assert (run.llm_calls, run.input_tokens, run.output_tokens) == (4, 40, 20)
+
+
+def test_a_reply_without_usage_is_estimated_so_the_budget_still_trips():
+    # FakeListChatModel reports no token usage, like a provider that omits it.
+    run = usage.start_run(token_budget=20)
+    llm = FakeListChatModel(responses=["x" * 80, "never sent"], callbacks=[UsageCallback()])
+    llm.invoke("p" * 40)
+    assert run.output_tokens == 20 and run.input_tokens >= 10  # 80 and 40+ characters at 4 per token
+    assert run.estimated_calls == 1 and run.cost_usd > 0
+    with pytest.raises(TokenBudgetExceeded):
+        llm.invoke("again")
+
+
+def test_reported_usage_is_never_replaced_by_an_estimate():
+    run = usage.start_run()
+    gen = SimpleNamespace(message=SimpleNamespace(usage_metadata={"input_tokens": 7, "output_tokens": 3}),
+                          generation_info={}, text="x" * 400)
+    UsageCallback().on_llm_end(SimpleNamespace(generations=[[gen]], llm_output={}), run_id="r")
+    assert (run.input_tokens, run.output_tokens, run.estimated_calls) == (7, 3, 0)
