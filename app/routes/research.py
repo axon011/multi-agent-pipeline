@@ -223,7 +223,7 @@ async def research_stream(request: ResearchRequest, http_request: Request):
             try:
                 import asyncio as _aio
 
-                from app.agents.researcher import _run_researcher_async
+                from app.agents.researcher import arun_researcher
                 from app.crew.pipeline import (
                     _build_planner_crew,
                     _build_writer_crew,
@@ -251,7 +251,7 @@ async def research_stream(request: ResearchRequest, http_request: Request):
                     "stage",
                     {"node": "researcher", "label": STAGE_LABELS["researcher"]},
                 )
-                researched = await _run_researcher_async(dict(merged_state))
+                researched = await arun_researcher(dict(merged_state))
                 merged_state.update(researched)
                 if merged_state.get("sources"):
                     yield _sse(

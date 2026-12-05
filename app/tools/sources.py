@@ -10,6 +10,7 @@ import asyncio
 import logging
 import re
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from urllib.parse import quote_plus
 
 import httpx
@@ -20,6 +21,15 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = httpx.Timeout(10.0)
 USER_AGENT = "multi-agent-pipeline/1.1 (https://github.com/axon011/multi-agent-pipeline)"
+
+
+# Tests replace this with an httpx.MockTransport so no request leaves the machine.
+_TRANSPORT: httpx.AsyncBaseTransport | None = None
+
+
+def _client(**kwargs) -> httpx.AsyncClient:
+    headers = {"User-Agent": USER_AGENT, **kwargs.pop("headers", {})}
+    return httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, headers=headers, transport=_TRANSPORT, **kwargs)
 
 
 def _truncate(text: str, max_chars: int = 500) -> str:
@@ -52,10 +62,14 @@ def _clean_query(query: str, max_chars: int = 200) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 
 ARXIV_NS = {"a": "http://www.w3.org/2005/Atom"}
+# arXiv answers HTTP 400 to long queries (seen with full planner questions).
+ARXIV_MAX_WORDS = 12
+ARXIV_MAX_CHARS = 150
 
 
 async def search_arxiv(query: str, max_results: int = 4) -> list[SearchResult]:
     cleaned = _clean_query(query)
+    cleaned = " ".join(cleaned.split()[:ARXIV_MAX_WORDS])[:ARXIV_MAX_CHARS].strip()
     if not cleaned:
         return []
     url = (
@@ -65,7 +79,7 @@ async def search_arxiv(query: str, max_results: int = 4) -> list[SearchResult]:
         "&sortBy=relevance&sortOrder=descending"
     )
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
+        async with _client() as client:
             resp = await client.get(url)
             resp.raise_for_status()
         root = ET.fromstring(resp.text)
@@ -83,9 +97,11 @@ async def search_arxiv(query: str, max_results: int = 4) -> list[SearchResult]:
             ][:3]
             author_str = ", ".join(authors)
             title = _truncate(title_el.text or "", 200)
-            summary = _truncate(summary_el.text if summary_el is not None else "", 400)
+            abstract = _truncate(summary_el.text if summary_el is not None else "", 3000)
+            summary = _truncate(abstract, 400)
             snippet = f"({author_str}) {summary}" if author_str else summary
-            results.append(SearchResult(title=title, url=id_el.text or "", snippet=snippet))
+            # The API returns the whole abstract, so keep it as evidence text.
+            results.append(SearchResult(title=title, url=id_el.text or "", snippet=snippet, text=abstract))
         return results
     except Exception as e:
         logger.warning("arXiv search failed for %r: %s", query, e)
@@ -111,7 +127,7 @@ async def search_wikipedia(query: str, max_results: int = 3) -> list[SearchResul
         "srprop": "snippet",
     }
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
+        async with _client() as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
         data = resp.json()
@@ -131,7 +147,9 @@ async def search_wikipedia(query: str, max_results: int = 3) -> list[SearchResul
 
 # ─────────────────────────────────────────────────────────────────────────────
 # GitHub  —  https://api.github.com/search/repositories
-# Unauthenticated: 60 req/hour. Plenty for a portfolio demo.
+# shortcut: unauthenticated search is rate limited per IP (GitHub documents 10 requests a
+# minute for search), and a 403/429 just returns no results here. upgrade: when the logged
+# GitHub zero-result rate from rate limiting passes 10%, send a token from the environment.
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -147,13 +165,7 @@ async def search_github(query: str, max_results: int = 4) -> list[SearchResult]:
         "per_page": max_results,
     }
     try:
-        async with httpx.AsyncClient(
-            timeout=DEFAULT_TIMEOUT,
-            headers={
-                "User-Agent": USER_AGENT,
-                "Accept": "application/vnd.github+json",
-            },
-        ) as client:
+        async with _client(headers={"Accept": "application/vnd.github+json"}) as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
         data = resp.json()
@@ -192,7 +204,7 @@ async def search_hackernews(query: str, max_results: int = 4) -> list[SearchResu
         "tags": "story",
     }
     try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
+        async with _client() as client:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
         data = resp.json()
@@ -227,29 +239,61 @@ SOURCE_REGISTRY = {
 async def search_one(source: str, query: str, max_results: int = 4) -> list[SearchResult]:
     fn = SOURCE_REGISTRY.get(source)
     if fn is None:
+        if source != "duckduckgo":
+            logger.warning("Unknown source: %s", source)
+            return []
         # Lazy import to avoid circular dep
-        if source == "duckduckgo":
-            from app.tools.search import web_search_async
-            return await web_search_async(query, max_results=max_results)
-        logger.warning("Unknown source: %s", source)
-        return []
-    return await fn(query, max_results)
+        from app.tools.search import web_search_async
+
+        results = await web_search_async(query, max_results=max_results)
+    else:
+        results = await fn(query, max_results)
+    for result in results:
+        result.source = source
+    return results
 
 
-async def search_many(
-    query: str,
-    sources: list[str],
-    max_per_source: int = 4,
-) -> dict[str, list[SearchResult]]:
-    """Run searches across multiple sources in parallel."""
-    tasks = [search_one(s, query, max_per_source) for s in sources]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+@dataclass
+class SearchOutcome:
+    """What one source returned for one question."""
 
-    out: dict[str, list[SearchResult]] = {}
-    for source, result in zip(sources, results):
-        if isinstance(result, Exception):
-            logger.warning("source %s failed: %s", source, result)
-            out[source] = []
-        else:
-            out[source] = result
-    return out
+    source: str
+    query: str  # the query that was sent last
+    results: list[SearchResult]
+    retried: bool = False  # the first query returned nothing and a shorter one was tried
+
+
+def shorter_query(query: str) -> str | None:
+    """Drop the last keywords for one retry. None when the query is already minimal."""
+    words = query.split()
+    if len(words) <= 2:
+        return None
+    return " ".join(words[: max(2, len(words) - 2)])
+
+
+async def search_with_retry(source: str, query: str, max_results: int = 4) -> SearchOutcome:
+    """Search one source. If a keyword query finds nothing, retry once with fewer keywords.
+
+    A long keyword query is an AND of all its words on GitHub and Wikipedia,
+    so the last, most specific words are often what empties the result.
+    DuckDuckGo gets a sentence and is not retried.
+    """
+    try:
+        results = await search_one(source, query, max_results)
+        if results or source == "duckduckgo":
+            return SearchOutcome(source, query, results)
+        shorter = shorter_query(query)
+        if shorter is None:
+            return SearchOutcome(source, query, results)
+        return SearchOutcome(source, shorter, await search_one(source, shorter, max_results), retried=True)
+    except Exception as exc:  # noqa: BLE001 - one failing source must not fail the question
+        logger.warning("source %s failed: %s", source, exc)
+        return SearchOutcome(source, query, [])
+
+
+async def search_queries(queries: dict[str, str], max_per_source: int = 4) -> dict[str, SearchOutcome]:
+    """Run one query per source in parallel. `queries` maps source -> query."""
+    outcomes = await asyncio.gather(
+        *[search_with_retry(source, query, max_per_source) for source, query in queries.items()]
+    )
+    return {outcome.source: outcome for outcome in outcomes}
