@@ -24,8 +24,8 @@ Local `docker build` of the same Dockerfile on two commits. Sizes from
 
 | Commit | Content size | Shown by `docker image ls` |
 |---|---|---|
-| `620015c` (before the redesign) | 558,467,185 bytes | 2.11 GB |
-| `3810d1f` (with trafilatura, readability-lxml, PyMuPDF 1.x) | 588,306,302 bytes | 2.22 GB |
+| `8d9bb55` (before the redesign) | 558,467,185 bytes | 2.11 GB |
+| `0f8a85a` (with trafilatura, readability-lxml, PyMuPDF 1.x) | 588,306,302 bytes | 2.22 GB |
 
 The evidence packages add about 30 MB to the content size (5%). PyMuPDF is
 pinned below 2.0: version 2.2 pulls onnxruntime and a layout model, about
