@@ -20,7 +20,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from app.config import worker_model_label
 from app.models.schemas import PipelineState
-from app.observability import observe, trace_llm, update_current
+from app.observability import trace_llm, update_current
 from app.tools.router import build_queries, explain_routing, keywords, next_source, route
 from app.tools.search import SearchResult, format_results_for_prompt
 from app.tools.sources import SearchOutcome, search_queries, search_with_retry
@@ -258,18 +258,3 @@ def plan_items(state: PipelineState) -> list[dict]:
     """The planned questions as dicts, whichever way the plan was produced."""
     items = state.get("plan_items") or [{"question": q} for q in state.get("plan", [])]
     return [item for item in items if str(item.get("question", "")).strip()]
-
-
-@observe(name="researcher", as_type="agent", capture_input=False, capture_output=False)
-async def arun_researcher(state: PipelineState) -> dict:
-    """Research every planned question and merge. Used by the CrewAI engine;
-    the LangGraph engine runs `research_question_safely` as one node per question."""
-    from app.config import get_llm, worker_uses_cli
-
-    llm = get_llm(temperature=0.4)
-    cli = worker_uses_cli()
-    results = await asyncio.gather(*[
-        research_question_safely(item, i, state.get("topic"), llm, cli=cli)
-        for i, item in enumerate(plan_items(state))
-    ])
-    return merge_question_results(list(results))

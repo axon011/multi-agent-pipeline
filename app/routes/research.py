@@ -1,19 +1,31 @@
+import asyncio
 import json
 import logging
+import os
 import time
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app import usage as usage_mod
-from app.graph.pipeline import COMPILED_GRAPH, run_pipeline, state_to_report
+from app.events import initial_state, start_event, stream_events
+from app.graph.pipeline import langgraph_updates, run_pipeline
 from app.guards import client_ip, guards
-from app.models.schemas import PipelineState, ResearchReport, ResearchRequest
+from app.models.schemas import ResearchReport, ResearchRequest
 from app.monitoring import RunRecord, record_run
 from app.observability import observe
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# One run may not hold a concurrency slot longer than this. A stuck provider
+# call or a slow search would otherwise block the slot until the platform
+# kills the request.
+RUN_DEADLINE_S = float(os.getenv("RUN_DEADLINE_S", "300") or 300)
+
+
+class RunDeadlineExceeded(RuntimeError):
+    """The whole run took longer than RUN_DEADLINE_S."""
 
 
 def _admit(http_request: Request, request: ResearchRequest, endpoint: str) -> ResearchRequest:
@@ -46,6 +58,8 @@ def _public_error(e: Exception) -> str:
     """Error text safe to show a public visitor (no provider URLs or keys)."""
     if isinstance(e, usage_mod.TokenBudgetExceeded):
         return "this run hit the per-request token budget and was stopped"
+    if isinstance(e, RunDeadlineExceeded):
+        return f"this run took longer than {int(RUN_DEADLINE_S)} seconds and was stopped"
     if guards.enabled:
         return "the pipeline failed; the error has been logged"
     return str(e)
@@ -106,21 +120,19 @@ async def _run_sync(request: ResearchRequest) -> ResearchReport:
     started = time.perf_counter()
     try:
         if request.engine == "crew":
-            from app.crew.pipeline import run_crew_pipeline
-
-            report = await run_crew_pipeline(
-                request.topic,
-                request.depth,
-                use_opus_planner=request.use_opus_planner,
-                enable_critic=request.enable_critic,
-            )
+            from app.crew.pipeline import run_crew_pipeline as run
         else:
-            report = await run_pipeline(
-                request.topic,
-                request.depth,
-                use_opus_planner=request.use_opus_planner,
-                enable_critic=request.enable_critic,
-            )
+            run = run_pipeline
+        try:
+            async with asyncio.timeout(RUN_DEADLINE_S):
+                report = await run(
+                    request.topic,
+                    request.depth,
+                    use_opus_planner=request.use_opus_planner,
+                    enable_critic=request.enable_critic,
+                )
+        except TimeoutError as e:
+            raise RunDeadlineExceeded(f"run exceeded {RUN_DEADLINE_S}s") from e
     except Exception as e:
         logger.exception("research pipeline failed")
         _finish("sync", request, usage, started, "error", error=repr(e))
@@ -164,236 +176,50 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-def _critique_event(critique: dict) -> dict:
-    verdicts = critique.get("verdicts", [])
-    return {
-        "score": critique.get("score"),
-        "status": critique.get("status", "ok"),
-        "supported": sum(1 for v in verdicts if v.get("verdict") == "supported"),
-        "unsupported": sum(1 for v in verdicts if v.get("verdict") == "unsupported"),
-        "total_claims": len(verdicts),
-        "repaired": critique.get("repaired", False),
-    }
+def engine_updates(engine: str, state: dict):
+    """The (node, delta) stream of the chosen engine."""
+    if engine == "crew":
+        from app.crew.pipeline import crew_updates
+
+        return crew_updates(state)
+    return langgraph_updates(state)
 
 
-STAGE_LABELS = {
-    "planner": "Planning research questions",
-    "researcher": "Searching the web and synthesizing findings",
-    "writer": "Drafting the final report",
-    "critic": "Auditing citations against sources",
-    "writer_repair": "Repairing unsupported claims",
-}
+async def run_events(request: ResearchRequest, outcome: dict):
+    """Every event of one run, as (name, data). Both engines go through here.
+
+    The engines only differ in `engine_updates`; `app.events` turns their
+    updates into events. This function adds `start`, the deadline and `error`.
+    """
+    yield start_event(
+        request.topic, request.depth, request.engine, request.enable_critic, request.use_opus_planner
+    )
+    state = initial_state(request.topic, request.depth, request.use_opus_planner, request.enable_critic)
+    try:
+        try:
+            async with asyncio.timeout(RUN_DEADLINE_S):
+                async for event, data in stream_events(
+                    engine_updates(request.engine, state), dict(state), request.topic
+                ):
+                    if event == "complete":
+                        outcome["report"] = ResearchReport.model_validate(data)
+                    yield event, data
+        except TimeoutError as e:
+            raise RunDeadlineExceeded(f"run exceeded {RUN_DEADLINE_S}s") from e
+    except Exception as e:  # noqa: BLE001 - the stream must end with an error event, not a broken connection
+        logger.exception("streaming pipeline failed (engine=%s)", request.engine)
+        outcome["error"] = repr(e)
+        yield "error", {"message": _public_error(e)}
 
 
 @router.post("/stream")
 async def research_stream(request: ResearchRequest, http_request: Request):
-    """SSE endpoint — streams stage transitions and the final report."""
+    """SSE endpoint: streams each finished step and the final report."""
     request = _admit(http_request, request, "stream")
-    initial_state: PipelineState = {
-        "topic": request.topic,
-        "depth": request.depth,
-        "plan": [],
-        "research_notes": [],
-        "sources": [],
-        "routing": [],
-        "report": "",
-        "use_opus_planner": request.use_opus_planner,
-        "enable_critic": request.enable_critic,
-        "critique_iterations": 0,
-    }
-
-    # Map each event type to the node that owns it. critic and writer_repair
-    # both write into the 'critique' key, so either node firing emits the
-    # critique SSE event.
-    OWNER = {
-        "plan": "planner",
-        "sources": "researcher",
-        "research": "researcher",
-        "routing": "researcher",
-    }
-    CRITIQUE_OWNERS = {"critic"}
 
     async def event_generator(outcome: dict):
-        yield _sse(
-            "start",
-            {
-                "topic": request.topic,
-                "depth": request.depth,
-                "planner_model": "opus" if request.use_opus_planner else "sonnet",
-                "engine": request.engine,
-                "enable_critic": request.enable_critic,
-            },
-        )
-        merged_state: dict = dict(initial_state)
-
-        # CrewAI engine — emit the same event shapes by orchestrating the
-        # phases manually. CrewAI's Crew.kickoff doesn't stream per-node
-        # deltas the way LangGraph's astream does, so we run each phase
-        # ourselves and yield equivalent stage/plan/sources/routing/research
-        # events around it. Keeps the SSE contract identical.
-        if request.engine == "crew":
-            try:
-                import asyncio as _aio
-
-                from app.agents.researcher import arun_researcher
-                from app.crew.pipeline import (
-                    _build_planner_crew,
-                    _build_writer_crew,
-                    _parse_plan_output,
-                )
-
-                # Phase 1 — Planner
-                yield _sse(
-                    "stage",
-                    {"node": "planner", "label": STAGE_LABELS["planner"]},
-                )
-                planner_crew = _build_planner_crew(request.use_opus_planner)
-                plan_result = await _aio.to_thread(
-                    planner_crew.kickoff,
-                    {"topic": request.topic, "depth": request.depth},
-                )
-                plan = _parse_plan_output(
-                    getattr(plan_result, "raw", str(plan_result))
-                )
-                merged_state["plan"] = plan
-                yield _sse("plan", {"questions": plan, "count": len(plan)})
-
-                # Phase 2 — shared researcher
-                yield _sse(
-                    "stage",
-                    {"node": "researcher", "label": STAGE_LABELS["researcher"]},
-                )
-                researched = await arun_researcher(dict(merged_state))
-                merged_state.update(researched)
-                if merged_state.get("sources"):
-                    yield _sse(
-                        "sources",
-                        {
-                            "found": len(merged_state["sources"]),
-                            "preview": [
-                                {"title": s.get("title", ""), "url": s.get("url", "")}
-                                for s in merged_state["sources"][:5]
-                            ],
-                        },
-                    )
-                if merged_state.get("routing"):
-                    yield _sse("routing", {"per_question": merged_state["routing"]})
-                if merged_state.get("research_notes"):
-                    yield _sse(
-                        "research",
-                        {"notes_count": len(merged_state["research_notes"])},
-                    )
-
-                # Phase 3 — Writer
-                yield _sse(
-                    "stage",
-                    {"node": "writer", "label": STAGE_LABELS["writer"]},
-                )
-                notes_text = "\n\n".join(merged_state.get("research_notes", []) or [])
-                if not notes_text.strip():
-                    merged_state["report"] = "_(research phase returned no notes)_"
-                else:
-                    writer_crew = _build_writer_crew(request.use_opus_planner)
-                    write_result = await _aio.to_thread(
-                        writer_crew.kickoff,
-                        {"topic": request.topic, "notes": notes_text},
-                    )
-                    merged_state["report"] = getattr(
-                        write_result, "raw", str(write_result)
-                    )
-
-                # Phase 4 — Critic and repair loop (shared with the LangGraph engine)
-                if request.enable_critic and merged_state.get("report", "").strip():
-                    from app.agents.critic import critique_and_repair
-
-                    yield _sse("stage", {"node": "critic", "label": STAGE_LABELS["critic"]})
-                    async for node, delta in critique_and_repair(merged_state):
-                        if node == "writer_repair":
-                            yield _sse("stage", {"node": node, "label": STAGE_LABELS[node]})
-                        elif delta.get("critique"):
-                            yield _sse("critique", _critique_event(delta["critique"]))
-
-                report = state_to_report(request.topic, merged_state)
-                outcome["report"] = report
-                yield _sse("complete", report.model_dump())
-            except Exception as e:
-                logger.exception("crew streaming pipeline failed")
-                outcome["error"] = repr(e)
-                yield _sse("error", {"message": _public_error(e)})
-            return
-
-        try:
-            async for chunk in COMPILED_GRAPH.astream(
-                initial_state, stream_mode="updates"
-            ):
-                for node_name, delta in chunk.items():
-                    logger.info("LangGraph chunk: node=%s keys=%s", node_name, list((delta or {}).keys()))
-                    yield _sse(
-                        "stage",
-                        {
-                            "node": node_name,
-                            "label": STAGE_LABELS.get(
-                                node_name, node_name.replace("_", " ").title()
-                            ),
-                        },
-                    )
-
-                    if not delta:
-                        continue
-
-                    merged_state.update(delta)
-
-                    # Use merged_state since LangGraph's update delta sometimes
-                    # omits keys even when the node wrote them.
-                    src = merged_state
-
-                    if node_name == OWNER["plan"] and src.get("plan"):
-                        yield _sse(
-                            "plan",
-                            {
-                                "questions": src["plan"],
-                                "count": len(src["plan"]),
-                            },
-                        )
-
-                    if node_name == OWNER["sources"] and src.get("sources"):
-                        yield _sse(
-                            "sources",
-                            {
-                                "found": len(src["sources"]),
-                                "preview": [
-                                    {
-                                        "title": s.get("title", ""),
-                                        "url": s.get("url", ""),
-                                    }
-                                    for s in src["sources"][:5]
-                                ],
-                            },
-                        )
-
-                    if node_name == OWNER["routing"] and src.get("routing"):
-                        yield _sse(
-                            "routing",
-                            {"per_question": src["routing"]},
-                        )
-
-                    if node_name == OWNER["research"] and src.get("research_notes"):
-                        yield _sse(
-                            "research",
-                            {"notes_count": len(src["research_notes"])},
-                        )
-
-                    if node_name in CRITIQUE_OWNERS and src.get("critique"):
-                        yield _sse("critique", _critique_event(src["critique"]))
-
-            report = state_to_report(request.topic, merged_state)
-            outcome["report"] = report
-            yield _sse("complete", report.model_dump())
-
-        except Exception as e:
-            logger.exception("streaming pipeline failed")
-            outcome["error"] = repr(e)
-            yield _sse("error", {"message": _public_error(e)})
+        async for event, data in run_events(request, outcome):
+            yield _sse(event, data)
 
     return StreamingResponse(
         _monitored_stream(event_generator, request),

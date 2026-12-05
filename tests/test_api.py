@@ -91,12 +91,11 @@ def test_long_topic_rejected_with_422(client):
     assert r.status_code == 422
 
 
-class FakeGraph:
-    async def astream(self, state, stream_mode="updates"):
-        usage.current().add(500, 100)
-        yield {"planner": {"plan": ["What is X?"]}}
-        yield {"writer": {"report": "## Key Findings\n- X is a thing [1]."}}
-        yield {"critic": {"critique": {"score": 0.9, "verdicts": []}}}
+async def fake_updates(state):
+    usage.current().add(500, 100)
+    yield "planner", {"plan": ["What is X?"]}
+    yield "writer", {"report": "## Key Findings\n- X is a thing [1]."}
+    yield "critic", {"critique": {"score": 0.9, "verdicts": []}}
 
 
 def _events(text: str) -> list[tuple[str, dict]]:
@@ -110,12 +109,14 @@ def _events(text: str) -> list[tuple[str, dict]]:
 
 
 def test_stream_ends_with_metrics_event_and_records_run(client, monkeypatch):
-    monkeypatch.setattr(routes, "COMPILED_GRAPH", FakeGraph())
-    r = client.post("/research/stream", json={"topic": "GraphRAG"})
+    seen = []
+    monkeypatch.setattr(routes, "engine_updates", lambda engine, state: seen.append(engine) or fake_updates(state))
+    r = client.post("/research/stream", json={"topic": "GraphRAG", "engine": "crew"})
     assert r.status_code == 200
     events = _events(r.text)
     names = [e for e, _ in events]
     assert names[0] == "start" and names[-2:] == ["complete", "metrics"]
+    assert seen == ["crew"] and events[0][1]["engine"] == "crew"  # demo mode keeps the chosen engine
     metrics = events[-1][1]
     assert metrics["input_tokens"] == 500 and metrics["critic_score"] == 0.9
     snap = client.get("/metrics").json()
