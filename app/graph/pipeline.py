@@ -1,6 +1,6 @@
 from langgraph.graph import END, StateGraph
 
-from app.agents.critic import needs_repair, run_critic, run_writer_repair
+from app.agents.critic import critic_step, needs_repair, repair_step
 from app.agents.planner import run_planner
 from app.agents.researcher import arun_researcher
 from app.agents.writer import run_writer, scrape_key_findings, scrape_summary
@@ -13,22 +13,18 @@ def build_graph():
     graph.add_node("planner", run_planner)
     graph.add_node("researcher", arun_researcher)  # async node
     graph.add_node("writer", run_writer)
-    graph.add_node("critic", run_critic)  # async node
-    graph.add_node("writer_repair", run_writer_repair)  # async node
+    graph.add_node("critic", critic_step)
+    graph.add_node("writer_repair", repair_step)
 
     graph.set_entry_point("planner")
     graph.add_edge("planner", "researcher")
     graph.add_edge("researcher", "writer")
     graph.add_edge("writer", "critic")
-    # Conditional edge — bounce to repair once if critique score is low,
-    # otherwise end. The needs_repair function enforces the cap so we
-    # can't loop forever.
-    graph.add_conditional_edges(
-        "critic",
-        needs_repair,
-        {"repair": "writer_repair", "end": END},
-    )
-    graph.add_edge("writer_repair", END)
+    # The critic decides: end, or repair the flagged sentences and come back
+    # for a re-check. `decide_repair` bounds the loop (rounds, token budget,
+    # a repair that changed nothing), so it cannot run forever.
+    graph.add_conditional_edges("critic", needs_repair, {"repair": "writer_repair", "end": END})
+    graph.add_edge("writer_repair", "critic")
 
     return graph.compile()
 
