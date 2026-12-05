@@ -11,6 +11,7 @@ it is sent, so one request can never run away with the bill.
 """
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from contextvars import ContextVar
@@ -18,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
+
+logger = logging.getLogger(__name__)
 
 
 def _env_float(name: str, default: float) -> float:
@@ -48,6 +51,8 @@ class RunUsage:
     # Cost reported by the provider itself (Claude CLI reports total_cost_usd).
     # When present it wins over the token x price estimate.
     reported_cost_usd: float = 0.0
+    # Calls whose token counts were estimated because the provider sent none.
+    estimated_calls: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
@@ -83,6 +88,7 @@ class RunUsage:
             "output_tokens": self.output_tokens,
             "total_tokens": self.total_tokens,
             "llm_calls": self.llm_calls,
+            "estimated_calls": self.estimated_calls,
             "cost_usd": round(self.cost_usd, 6),
         }
 
@@ -133,26 +139,66 @@ def extract_usage(response: Any) -> tuple[int, int, float]:
     return in_tok, out_tok, cost
 
 
+def estimate_tokens(text: str) -> int:
+    # shortcut: 4 characters per token is a rough average for English text and undercounts code and
+    # non-Latin scripts. upgrade: if a provider that reports no usage becomes the deployed backend,
+    # count with that provider's tokenizer instead.
+    return (len(text) + 3) // 4
+
+
+def _output_text(response: Any) -> str:
+    parts: list[str] = []
+    for gen_list in getattr(response, "generations", None) or []:
+        for gen in gen_list:
+            parts.append(str(getattr(gen, "text", "") or ""))
+    return "".join(parts)
+
+
 class UsageCallback(BaseCallbackHandler):
-    """LangChain callback: budget check before a call, accounting after it."""
+    """LangChain callback: budget check before a call, accounting after it.
+
+    A provider that reports no token usage would make every call look free,
+    and the token budget and the daily spend cap would never trip. For such a
+    reply the tokens are estimated from the prompt and reply length instead.
+    """
 
     # Without this LangChain logs and swallows exceptions from handlers,
     # which would make the budget check a no-op.
     raise_error = True
 
-    def on_llm_start(self, serialized: Any, prompts: Any, **kwargs: Any) -> None:
+    def __init__(self) -> None:
+        self._prompt_chars: dict[Any, int] = {}
+
+    def _start(self, run_id: Any, chars: int) -> None:
         usage = current()
         if usage is not None:
             usage.check_budget()
+            self._prompt_chars[run_id] = chars
 
-    def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
-        usage = current()
-        if usage is not None:
-            usage.check_budget()
+    def on_llm_start(self, serialized: Any, prompts: Any, *, run_id: Any = None, **kwargs: Any) -> None:
+        self._start(run_id, sum(len(str(p)) for p in prompts or []))
 
-    def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+    def on_chat_model_start(self, serialized: Any, messages: Any, *, run_id: Any = None, **kwargs: Any) -> None:
+        chars = sum(len(str(getattr(m, "content", m))) for batch in messages or [] for m in batch)
+        self._start(run_id, chars)
+
+    def on_llm_error(self, error: BaseException, *, run_id: Any = None, **kwargs: Any) -> None:
+        self._prompt_chars.pop(run_id, None)
+
+    def on_llm_end(self, response: Any, *, run_id: Any = None, **kwargs: Any) -> None:
+        prompt_chars = self._prompt_chars.pop(run_id, 0)
         usage = current()
         if usage is None:
             return
         in_tok, out_tok, cost = extract_usage(response)
+        if in_tok == 0 and out_tok == 0:
+            in_tok = (prompt_chars + 3) // 4
+            out_tok = estimate_tokens(_output_text(response))
+            if in_tok or out_tok:
+                usage.estimated_calls += 1
+                logger.warning(
+                    "provider reported no token usage; estimated %d in / %d out from text length",
+                    in_tok,
+                    out_tok,
+                )
         usage.add(in_tok, out_tok, cost)
