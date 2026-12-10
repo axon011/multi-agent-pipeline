@@ -507,7 +507,7 @@ by rank), the keyword score is added, and a source needs a total of 1.0.
 Web search is always in.
 
 **How to read the code.** `route()` in `app/tools/router.py`. Then
-`_keyword_scores`: words are stemmed (`benchmarks` matches `benchmark`),
+`keyword_scores`: words are stemmed (`benchmarks` matches `benchmark`),
 compared with `difflib` at 0.88 so one typo still matches, and expanded through
 a short synonym list. A word from the question counts 1.0, a word that is only
 in the topic counts 0.3, so one topic word cannot pull a source into every

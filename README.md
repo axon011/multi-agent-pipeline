@@ -2,7 +2,7 @@
 
 > **Stack:** LangGraph · CrewAI · FastAPI · Pydantic · Langfuse · Docker · GitHub Actions · Google Cloud Run · Terraform · Cloud Monitoring
 > **Live demo:** _not deployed yet. One-time setup in [docs/DEPLOY.md](docs/DEPLOY.md); the URL goes here after it._
-> **Monitoring:** `/monitor` on the live service, plus a Cloud Monitoring dashboard and two alert policies ([how it works](#running-it-as-a-monitored-public-service))
+> **Monitoring:** once deployed, `/monitor` on the service, plus a Cloud Monitoring dashboard and two alert policies, all defined in Terraform and none of it applied yet ([how it works](#running-it-as-a-monitored-public-service))
 
 A research pipeline with four roles (Planner, Researcher, Writer, Critic)
 that runs on two engines you can pick per request: a LangGraph state graph
@@ -16,8 +16,7 @@ service is FastAPI with Server-Sent Events, packaged with Docker, tested in
 GitHub Actions, and has Terraform for Google Cloud Run. It is not deployed
 yet (see the demo line above).
 
-![demo](docs/demo.gif)
-*(Drop a 30-second screen recording at `docs/demo.gif` after first deploy.)*
+No screen recording yet: it will be added after the first deploy. Until then, run it locally with the quickstart below.
 
 ---
 
@@ -218,9 +217,12 @@ keyword fallback only.
 
 ## Running it as a monitored public service
 
-The same pipeline runs as a public demo on Google Cloud Run. Visitors submit a
-topic, watch the agents' steps stream in, and get the report with its run
-metrics. Everything around it is code in this repo.
+The same pipeline is set up to run as a public demo on Google Cloud Run. **It is not
+deployed yet:** the Terraform has not been applied, so there is no public URL, the
+cloud measurements below are empty, and the monitoring dashboard and alerts do not
+exist yet. Once deployed, visitors would submit a topic, watch the agents' steps
+stream in, and get the report with its run metrics. Everything around it is code in
+this repo.
 
 ```
  visitor ──HTTPS──▶ Cloud Run: FastAPI container, scales 0..1, 600 s timeout
@@ -314,8 +316,8 @@ old critic's 0.55 to 0.63 range and should be revisited once cloud runs exist.
 
 One-time setup (project, billing, API key, `terraform apply`, four GitHub
 variables) is in **[docs/DEPLOY.md](docs/DEPLOY.md)**, each command explained,
-with the expected monthly cost (€0 to €2 for a portfolio demo). After that,
-every push to `main` deploys.
+with the expected monthly cost (€0 to €2 for a portfolio demo, an estimate, not
+observed). After that setup, every push to `main` would deploy (nothing has been deployed so far).
 
 How each piece works, with interview questions: [docs/LEARNING.md](docs/LEARNING.md).
 Hands-on tasks: [docs/EXERCISES.md](docs/EXERCISES.md).
