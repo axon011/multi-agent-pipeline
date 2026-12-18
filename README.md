@@ -129,6 +129,24 @@ uvicorn app.main:app --reload --port 8000
 
 Open `http://localhost:8000/`.
 
+Or with Docker (option A only, because the container has no Claude CLI):
+
+```bash
+docker compose up --build        # reads .env, serves http://localhost:8000/
+```
+
+Tests (no network or paid key needed, everything uses fake models):
+
+```bash
+pytest
+```
+
+On the last run, 175 of 176 tests passed. The one failure is
+`tests/test_config.py::test_isolation_reaches_the_cli_command_line`, which
+inspects the command line built by the installed `claude_agent_sdk`; with the
+SDK version on that machine the expected flags were missing. It is not
+resolved.
+
 The OpenAI-compatible variables work for any provider with that API
 shape: GLM, OpenAI, OpenRouter, Together, Groq, etc.
 
@@ -212,14 +230,13 @@ and `elapsed_seconds`. See `eval/README.md`. Its `routing_precision` still
 routes the topic, not the planned questions, so treat it as a check of the
 keyword fallback only.
 
-## Running it as a monitored public service
+## Planned: Cloud Run deployment (written, not applied)
 
-The same pipeline is set up to run as a public demo on Google Cloud Run. **It is not
-deployed yet:** the Terraform has not been applied, so there is no public URL, the
-cloud measurements below are empty, and the monitoring dashboard and alerts do not
-exist yet. Once deployed, visitors would submit a topic, watch the agents' steps
-stream in, and get the report with its run metrics. Everything around it is code in
-this repo.
+The repo contains Terraform, a CI workflow and a guard layer for running this as
+a public demo on Google Cloud Run. **None of it has been applied or run in the
+cloud.** There is no public URL, no cloud measurement, and the dashboard and
+alerts below do not exist. This section describes the design, not a running
+service.
 
 ```
  visitor ──HTTPS──▶ Cloud Run: FastAPI container, scales 0..1, 600 s timeout
@@ -242,7 +259,7 @@ this repo.
                ─▶ Artifact Registry ─▶ gcloud run deploy ─▶ smoke test /health
 ```
 
-### What is monitored, and how
+### What the design would monitor
 
 | Signal | Where it comes from | Where you see it | Alert |
 |---|---|---|---|
@@ -258,7 +275,7 @@ Cloud Run sends stdout to Cloud Logging, and the log-based metrics in
 `infra/terraform/monitoring.tf` turn those fields into time series. The app
 needs no monitoring SDK.
 
-### Abuse and cost guards (public demo)
+### Abuse and cost guards (designed for a public demo)
 
 All on only when `DEMO_MODE=true` (set by Terraform). Defaults, all
 configurable in `infra/terraform/variables.tf`:
@@ -277,15 +294,16 @@ Taken from real runs with `scripts/measure.py`, which sends requests through
 `/research/stream` and reads each run's final `metrics` event. Raw data and
 per-run rows are in [`measurements/`](measurements/).
 
-| Setup | Runs | Latency p50 / p95 | Tokens per run | Cost per run | Critic score (mean) |
+| Setup | Runs | Latency p50 / p95 | Tokens per run | Cost per run (API-equivalent) | Critic score (mean) |
 |---|---|---|---|---|---|
 | **Cloud Run demo** (Gemini Flash-Lite) | _pending first deploy_ | | | | |
 | Local, isolated Claude CLI (Sonnet), LangGraph, 2026-12-05 | 5 of 5 ok | 44 s / 67 s | 33k | $0.17 API-equivalent | 0.84 (range 0.75 to 0.97) |
 | Local, isolated Claude CLI (Sonnet), CrewAI, 2026-12-05 | 2 of 2 ok | 45 s / 63 s | 33k | $0.17 API-equivalent | 0.84 (0.82 and 0.86) |
 | Before the redesign: local Claude CLI (Sonnet), 2026-12-01 | 5 of 5 ok | 240 s / 269 s | 259k (97% input) | $0.63 API-equivalent | 0.59 (range 0.55 to 0.63) |
 
-How to read these rows. They are local baselines on one machine, not
-the demo. Brief depth, the first topics of `eval/topics.yaml`, sequential.
+How to read these rows. They are local baselines on one machine. The cost
+column is an estimate priced per 1M tokens, not money spent: these runs went
+through a Claude subscription. Brief depth, the first topics of `eval/topics.yaml`, sequential.
 
 The drop from 240 s to 44 s and from 259k to 33k tokens has two causes that
 this table cannot separate: the CLI no longer loads the local user's own
@@ -309,12 +327,12 @@ parallel. The cloud row gets filled by running
 after the first deploy. The quality alert threshold (0.5) was set against the
 old critic's 0.55 to 0.63 range and should be revisited once cloud runs exist.
 
-### Deploy
+### Deploy (not done yet)
 
-One-time setup (project, billing, API key, `terraform apply`, four GitHub
-variables) is in **[docs/DEPLOY.md](docs/DEPLOY.md)**, each command explained,
-with the expected monthly cost (€0 to €2 for a portfolio demo, an estimate, not
-observed). After that setup, every push to `main` would deploy (nothing has been deployed so far).
+The one-time setup (project, billing, API key, `terraform apply`, four GitHub
+variables) is written up in **[docs/DEPLOY.md](docs/DEPLOY.md)**. It has not
+been carried out. The monthly cost in that file is an estimate, not observed.
+CI would deploy on every push to `main` only after that setup exists.
 
 How each piece works, with interview questions: [docs/LEARNING.md](docs/LEARNING.md).
 Hands-on tasks: [docs/EXERCISES.md](docs/EXERCISES.md).
@@ -325,6 +343,20 @@ Hands-on tasks: [docs/EXERCISES.md](docs/EXERCISES.md).
 > engines use it. The CrewAI engine has not been run on Cloud Run yet, so its
 > memory use there is unmeasured. `fly.toml` is kept as an alternative host
 > but is not maintained alongside the Cloud Run setup.
+
+## Known limits
+
+- **No authentication.** Every endpoint is open. The only protection is the
+  rate limit and caps in `app/guards.py`, and those switch on only with
+  `DEMO_MODE=true`. Do not expose a local run to the internet.
+- Not deployed, so no cloud numbers, no load testing, and the monitoring and
+  alerts are untested against real traffic.
+- The per-IP limiter is in memory and assumes one instance.
+- The critic checks that wording and numbers appear in the cited text. It does
+  not check that the source is correct.
+- The cost figures are API-equivalent estimates from subscription runs.
+- Repair is capped at 2 rounds (`MAX_REPAIR_ITERATIONS` in
+  `app/agents/critic.py`), so a report can still end under the 0.75 score.
 
 ## Tech
 
