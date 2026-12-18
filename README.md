@@ -1,8 +1,7 @@
 # Multi-Agent Research & Report Pipeline
 
 > **Stack:** LangGraph · CrewAI · FastAPI · Pydantic · Langfuse · Docker · GitHub Actions · Google Cloud Run · Terraform · Cloud Monitoring
-> **Live demo:** _not deployed yet. One-time setup in [docs/DEPLOY.md](docs/DEPLOY.md); the URL goes here after it._
-> **Monitoring:** once deployed, `/monitor` on the service, plus a Cloud Monitoring dashboard and two alert policies, all defined in Terraform and none of it applied yet ([how it works](#running-it-as-a-monitored-public-service))
+> **Status:** runs locally only. It has not been deployed anywhere, and there is no public URL. The Cloud Run setup in `infra/` and `docs/DEPLOY.md` is written but never applied. This is a portfolio project, not a production service ([known limits](#known-limits)).
 
 A research pipeline with four roles (Planner, Researcher, Writer, Critic)
 that runs on two engines you can pick per request: a LangGraph state graph
@@ -13,10 +12,8 @@ that fail the check are rewritten or deleted one at a time.
 
 Sources are arXiv, Wikipedia, GitHub, Hacker News and a web metasearch. The
 service is FastAPI with Server-Sent Events, packaged with Docker, tested in
-GitHub Actions, and has Terraform for Google Cloud Run. It is not deployed
-yet (see the demo line above).
-
-No screen recording yet: it will be added after the first deploy. Until then, run it locally with the quickstart below.
+GitHub Actions, and has Terraform for Google Cloud Run that has not been
+applied. To try it, run it locally with the quickstart below.
 
 ---
 
