@@ -377,7 +377,7 @@ python scripts/measure.py --base-url https://<service>.run.app --runs 5 --label 
 The local numbers in this repo use the Claude CLI backend: each call carries the
 CLI's own large system prompt and the researcher runs one question at a time,
 so latency and tokens are much higher than in the cloud. Only the `cloud`
-numbers describe the deployed demo.
+numbers would describe a deployed demo. None exists yet, so the `cloud` row is empty.
 
 **Interview questions.**
 1. *What are your p50 and p95 and how did you measure them?* Read them from
