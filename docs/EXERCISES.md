@@ -29,7 +29,7 @@ Cloud Monitoring dashboard does not show how often repairs happen.
   with a `timeSeriesFilterRatio`.
 
 **How to check it worked.**
-1. `terraform apply`, then run two or three tasks on the live demo.
+1. `terraform apply`, then run two or three tasks on the deployed service (once you have deployed it; nothing is deployed today).
 2. Logs Explorer: `jsonPayload.event="research_run" AND jsonPayload.repaired=true`
    should list the repaired runs.
 3. The new tile shows a bar in the current hour. Log-based metrics only count
