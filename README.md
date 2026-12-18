@@ -141,11 +141,11 @@ Tests (no network or paid key needed, everything uses fake models):
 pytest
 ```
 
-On the last run, 175 of 176 tests passed. The one failure is
-`tests/test_config.py::test_isolation_reaches_the_cli_command_line`, which
-inspects the command line built by the installed `claude_agent_sdk`; with the
-SDK version on that machine the expected flags were missing. It is not
-resolved.
+There are 176 tests. CI passes them all. On a local run with a newer
+`claude_agent_sdk` than CI uses, 175 passed and
+`tests/test_config.py::test_isolation_reaches_the_cli_command_line` failed,
+because that test inspects the command line the SDK builds and the expected
+flags were missing. The test is SDK-version sensitive and that is not fixed.
 
 The OpenAI-compatible variables work for any provider with that API
 shape: GLM, OpenAI, OpenRouter, Together, Groq, etc.
