@@ -169,6 +169,88 @@ def test_negation_counts_as_a_content_word():
     assert "not" in verify.content_tokens("LoRA does not add latency")
 
 
+# ── one-sided negation: code must not settle it ──────────────────────────────
+
+AFFIRMED = "The method boosts accuracy on long documents."
+NEGATED = "The method does not boost accuracy on long documents."
+
+
+@pytest.mark.parametrize("claim, source", [
+    (AFFIRMED, NEGATED),  # negation only in the source
+    (NEGATED, AFFIRMED),  # negation only in the report
+    (AFFIRMED, "The method doesn't boost accuracy on long documents."),
+    (AFFIRMED, "The method doesn\u2019t boost accuracy on long documents."),  # curly apostrophe
+    (AFFIRMED, "The method does **not** boost accuracy on long documents."),
+    (AFFIRMED, "The method cannot boost accuracy on long documents."),
+    (AFFIRMED, "The method never boosts accuracy on long documents."),
+    (AFFIRMED, "The method boosts accuracy with no gain on long documents."),
+    (AFFIRMED, "The method boosts accuracy without long documents."),
+    (AFFIRMED, "Neither the method nor the baseline boosts accuracy on long documents."),
+])
+def test_one_sided_negation_is_left_open_by_the_code_check(claim, source):
+    _, recall = verify.best_quote(claim, source)
+    assert recall >= verify.QUOTE_RECALL_SUPPORTED  # the wording alone would pass
+    assert verify.check_in_code(claim + " [1]", [source]) is None
+
+
+@pytest.mark.parametrize("claim, source", [
+    (AFFIRMED, AFFIRMED),
+    (NEGATED, NEGATED),
+    (NEGATED, "The method doesn\u2019t boost accuracy, and does not help on long documents."),
+    (AFFIRMED, "The method not only boosts accuracy on long documents, it is also fast."),
+])
+def test_same_polarity_is_still_settled_in_code(claim, source):
+    decided = verify.check_in_code(claim + " [1]", [source])
+    assert decided.verdict == "supported" and decided.method == "quote_match"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("It can't run on a laptop.", True),
+    ("None of the models converged.", True),
+    ("It is not only slow, it does not converge.", True),  # the second "not" still counts
+    ("It is not just fast.", False),
+    ("A no-code tool for notebooks.", False),
+    ("It ranked No. 5 in the notable list.", False),
+    ("It works whether or not a GPU is present.", False),
+])
+def test_is_negated(text, expected):
+    assert verify.is_negated(text) is expected
+
+
+def test_a_missing_number_is_unsupported_even_with_a_one_sided_negation():
+    decided = verify.check_in_code("The method boosts accuracy by 7 points [1].", ["The method does not boost accuracy."])
+    assert decided.verdict == "unsupported" and decided.method == "missing_number"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("claim, source", [(AFFIRMED, NEGATED), (NEGATED, AFFIRMED)])
+async def test_one_sided_negation_is_decided_by_the_judge(claim, source):
+    sources = [{"title": "t", "url": "https://example.org/x", "evidence": source}]
+    report = f"## Key Findings\n- {claim} [1]"
+    llm = scripted_llm(_judge([(0, "unsupported", "")]))
+    result = await critique(report, sources, llm, cli=False)
+    assert len(llm.calls) == 1 and claim in llm.calls[0]
+    assert [(v.verdict, v.method) for v in result.verdicts] == [("unsupported", "judge")]
+    # The judge may also find the negation harmless; code does not overrule that.
+    harmless = await critique(report, sources, scripted_llm(_judge([(0, "supported", source)])), cli=False)
+    assert harmless.verdicts[0].verdict == "supported" and harmless.score == 1.0
+
+
+@pytest.mark.asyncio
+async def test_one_sided_negation_is_never_passed_when_the_judge_is_unavailable():
+    sources = [{"title": "t", "url": "https://example.org/x", "evidence": NEGATED}]
+    report = f"## Key Findings\n- {AFFIRMED} [1]"
+    unreadable = await critique(report, sources, scripted_llm("no json", "no json"), cli=False)
+    assert unreadable.status == "critic_failed" and unreadable.score is None
+    assert unreadable.verdicts[0].verdict == "unverified"
+
+    def offline(_prompt):
+        raise ConnectionError("judge offline")
+
+    with pytest.raises(ConnectionError):  # a failed call fails the run, it does not pass the sentence
+        await critique(report, sources, scripted_llm(offline, offline), cli=False)
+
+
 def test_quote_check_allows_small_copy_differences_only():
     assert verify.quote_in_evidence("LoRA can reduce the number of trainable parameters by 10,000 times", EVIDENCE)
     assert verify.quote_in_evidence("lora can reduce the number of  trainable parameters by 10,000 times.", EVIDENCE)

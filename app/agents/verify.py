@@ -4,7 +4,8 @@ A claim is checked by the cheapest test that can settle it:
 
   step 0  the citation points at a source the model was shown   (critic.py)
   step 1  the claim's wording is found in the cited evidence     (best_quote)
-  step 2  every number and name in the claim is in that quote   (numbers_in, names_in)
+  step 2  every number and name in the claim is in that quote,  (numbers_in, names_in)
+          and both or neither of the two are negated            (is_negated)
   step 3  a local NLI model checks quote -> claim               (nli_verdict, a hook, not built yet)
   step 4  an LLM judge, only for what is still open             (critic.py)
 
@@ -35,7 +36,11 @@ _NUMBER_WORDS = {
     "eight": "8", "nine": "9", "ten": "10",
 }
 # Negations decide meaning, so they are kept even though they are stop words.
-_NEGATIONS = {"not", "no", "never", "without", "cannot", "neither", "nor"}
+_NEGATIONS = {"not", "no", "never", "without", "cannot", "neither", "nor", "none", "nobody", "nothing"}
+# "no-code" is not a negation, so a word followed by a hyphen does not count.
+_NEGATED = re.compile(rf"\b(?:{'|'.join(sorted(_NEGATIONS))})\b(?!-)|n['\u2019]t\b")
+# Phrases that contain a negation word but do not negate the statement.
+_NOT_A_NEGATION = re.compile(r"(?:\bnot|n['\u2019]t)\s+(?:only|just|merely)\b|\bor not\b|\bno\.\s*\d")
 
 
 def strip_citations(text: str) -> str:
@@ -73,6 +78,15 @@ def content_tokens(text: str) -> list[str]:
         if word in _NEGATIONS or (word not in _STOP and len(word) > 1):
             out.append(stem(word))
     return out
+
+
+# shortcut: looks for negation words anywhere in the text, not at what they negate, so two texts that
+# each negate something else count as equal. upgrade: when a labelled claim passes that way, compare
+# the negated words or build the NLI step.
+def is_negated(text: str) -> bool:
+    """True when the text contains a negation: not, n't, cannot, no, never, without, neither, nor, ..."""
+    plain = re.sub(r"[*_`]", "", text.lower())  # "does **not**" is still a "not"
+    return bool(_NEGATED.search(_NOT_A_NEGATION.sub(" ", plain)))
 
 
 def _normalise(text: str) -> str:
@@ -121,7 +135,12 @@ class CodeVerdict:
 
 
 def check_in_code(claim: str, cited_evidence: list[str]) -> CodeVerdict | None:
-    """Steps 1 and 2. None means the claim is still open and goes to the next step."""
+    """Steps 1 and 2. None means the claim is still open and goes to the next step.
+
+    A negation on one side only leaves the claim open: "improves" and "does not
+    improve" share most of their words. It is not proof of a contradiction
+    either, because the "not" may belong to another part of the sentence.
+    """
     everything = "\n".join(cited_evidence)
     claim_numbers = numbers_in(claim)
     missing = sorted(claim_numbers - numbers_in(everything, number_words=True))
@@ -135,6 +154,7 @@ def check_in_code(claim: str, cited_evidence: list[str]) -> CodeVerdict | None:
         recall >= QUOTE_RECALL_SUPPORTED
         and claim_numbers <= numbers_in(quote, number_words=True)
         and names_in(claim) <= {w.lower() for w in _WORD.findall(quote)}
+        and is_negated(claim) == is_negated(quote)
     ):
         return CodeVerdict("supported", "quote_match", quote, f"wording found in the cited source ({recall:.0%} of content words)")
     return None
