@@ -2,7 +2,7 @@
 
 Tasks to do yourself after reading `docs/LEARNING.md`. Exercises 1 to 3 go
 with Part 1 (monitoring, alerting, infrastructure). Exercises 4 to 12 go with
-Part 2, one per pipeline module. None of them is done in the repo, on purpose.
+Part 2, one per pipeline module. Exercise 13 is a second one for module 6. None of them is done in the repo, on purpose.
 
 For the Part 2 exercises, write the test first and watch it fail. Run one test
 file with `pytest tests/test_router.py -q`. No exercise needs an API key.
@@ -253,3 +253,25 @@ sources come from.
 **How to check it worked.** One change in `app/events.py` shows up for both
 engines, with no edit in `app/graph/` or `app/crew/`. Add an assertion to
 `test_both_engines_emit_the_same_event_sequence_and_report`.
+
+---
+
+## Exercise 13. Module 6: catch swapped names
+
+The code check compares words, not their order. The source "Hamburg beat Berlin
+in the final" makes it pass the sentence "Berlin beat Hamburg in the final".
+
+**Goal.** `check_in_code` returns `None` when the sentence and the quote have
+the same names in a different order, so the judge decides.
+
+**Hints.**
+- `names_in` in `app/agents/verify.py` returns a set, which has no order. It
+  also skips the first word of a sentence, so it misses "Berlin" here.
+- Look at how `is_negated` is used in `check_in_code`. Your check goes next to
+  it, and it also must not return "unsupported" by itself.
+- "Hamburg lost to Berlin" has the names in another order and is still right.
+  That is why the judge decides.
+
+**How to check it worked.** Write the Berlin and Hamburg test first and watch it
+fail. Then add one with the same order on both sides, which code must still
+settle. Count how many existing tests now need a judge call. It should be none.

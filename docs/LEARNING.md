@@ -638,13 +638,40 @@ no citations at all scored 1.0.
 |---|---|---|
 | 0 | The citation points at a source that exists | code |
 | 1 | The sentence's wording is in the source text (`best_quote`, token overlap) | code |
-| 2 | Every number and name in the sentence is in that quote | code |
+| 2 | Every number and name in the sentence is in that quote, and not just one of the two is negated | code |
 | 3 | Local NLI model. Not built: `nli_verdict` returns `None` | hook |
 | 4 | LLM judge, for what is still open | 1 call |
 
 The judge must return a quote. `quote_in_evidence` checks that the quote is in
 the source, and a "supported" without a real quote is downgraded. That closes
 the hole where a judge agrees with a claim because it sounds right.
+
+**The missing "not".** Step 1 asks how many of the sentence's content words are
+in the source. Take the sentence "The method boosts accuracy on long documents"
+and the source "The method does not boost accuracy on long documents". All of
+its words are there, so code marked it supported and the judge never saw it.
+The other way round, with the "not" only in the report, 5 of 6 words match. That
+is 83%, still over the 75% cut-off.
+
+The fix is one more condition in `check_in_code`. `is_negated` looks for words
+like "not", "never", "without" and "n't" in the sentence and in the quote. If
+only one of them has a negation, code returns `None` and the judge decides.
+Code does not say "unsupported", because the "not" can belong to another part
+of the source sentence, as in "It boosts accuracy and does not need a GPU".
+Phrases like "not only" do not count as a negation. If the judge's reply cannot
+be read, the sentence becomes `unverified` and the run gets no score. If the
+call itself fails, the run ends with an error.
+
+Two gaps remain. When both sides contain a negation, code treats them as equal,
+even if they negate different things. Swapped names also pass, because "Berlin
+beat Hamburg" and "Hamburg beat Berlin" have the same words. Exercise 13 is
+about that one.
+
+**Interview question.** "Your word check passed a sentence that says the
+opposite of its source. Why not just mark those unsupported?" Answer: "Finding
+a 'not' is easy, knowing what it refers to is not. Code only settles clear
+cases. A one-sided negation is unclear, so it goes to the judge. That costs
+some judge tokens, and a wrong 'supported' costs more."
 
 **Corroboration.** For key findings, `corroboration` counts the distinct
 domains whose text contains the claim's numbers and names. One domain gets the
