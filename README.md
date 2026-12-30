@@ -49,7 +49,8 @@ applied. To try it, run it locally with the quickstart below.
 - **Critic** (`app/agents/critic.py`, `app/agents/verify.py`). Every sentence
   in the findings and the analysis counts as a claim, cited or not. Checks run
   cheapest first: does the cited source exist, is the sentence's wording in the
-  source text, are its numbers and names there. Only what code cannot settle
+  source text, are its numbers and names there. If only one of the two has a
+  negation such as "not", code does not pass it. Only what code cannot settle
   goes to an LLM judge, and a "supported" verdict from the judge counts only
   if the quote it gives is really in the source. A sentence with no citation
   scores zero. Key findings backed by one domain are labelled "single source".
@@ -141,8 +142,8 @@ Tests (no network or paid key needed, everything uses fake models):
 pytest
 ```
 
-There are 176 tests. CI passes them all. On a local run with a newer
-`claude_agent_sdk` than CI uses, 175 passed and
+There are 201 tests. CI passes them all. On a local run with a newer
+`claude_agent_sdk` than CI uses, 200 passed and
 `tests/test_config.py::test_isolation_reaches_the_cli_command_line` failed,
 because that test inspects the command line the SDK builds and the expected
 flags were missing. The test is SDK-version sensitive and that is not fixed.
@@ -353,7 +354,8 @@ Hands-on tasks: [docs/EXERCISES.md](docs/EXERCISES.md).
   alerts are untested against real traffic.
 - The per-IP limiter is in memory and assumes one instance.
 - The critic checks that wording and numbers appear in the cited text. It does
-  not check that the source is correct.
+  not check that the source is correct. It compares words, not word order, so
+  "Berlin beat Hamburg" passes against "Hamburg beat Berlin".
 - The cost figures are API-equivalent estimates from subscription runs.
 - Repair is capped at 2 rounds (`MAX_REPAIR_ITERATIONS` in
   `app/agents/critic.py`), so a report can still end under the 0.75 score.
